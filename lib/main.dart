@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/services.dart';
 
 import 'routers/app_router.dart';
-import 'services/app_theme_controller.dart';
+import 'core/theme/app_theme.dart';
+import 'services/app_preferences.dart';
 import 'services/pilala_firebase.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
+  await AppPreferences.instance.initialize();
   await PilalaFirebase.initialize();
-  await AppThemeController.instance.load();
   runApp(const MyApp());
 }
 
@@ -17,27 +23,20 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: AppThemeController.instance,
+      animation: AppPreferences.instance,
       builder: (context, _) => MaterialApp(
         debugShowCheckedModeBanner: false,
         title: 'Pilara',
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF1E8E5A),
-            brightness: Brightness.light,
-          ),
-          scaffoldBackgroundColor: const Color(0xFFF7F9F8),
-        ),
-        darkTheme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF1E8E5A),
-            brightness: Brightness.dark,
-          ),
-          scaffoldBackgroundColor: const Color(0xFF101813),
-        ),
-        themeMode: AppThemeController.instance.themeMode,
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: AppPreferences.instance.themeMode,
+        locale: AppPreferences.instance.locale,
+        supportedLocales: const [Locale('id'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         initialRoute: AppRouter.splash,
         onGenerateRoute: AppRouter.generateRoute,
       ),

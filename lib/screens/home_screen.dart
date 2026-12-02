@@ -1,15 +1,181 @@
 import 'package:flutter/material.dart';
 
-import '../data/dummy_home.dart';
-import '../data/dummy_articles.dart';
+import '../core/theme/app_colors.dart';
 import '../routers/app_router.dart';
-import '../services/article_catalog.dart';
+import '../services/app_preferences.dart';
 import '../services/pilara_api.dart';
+import '../widgets/pilara_chat_sheet.dart';
+import '../widgets/user_avatar.dart';
 import 'camera_screen.dart';
-import 'pilala_chat_sheet.dart';
-import 'riwayat_screen.dart';
 import 'profile_screen.dart';
 import 'pilah_screen.dart';
+import 'belajar_screen.dart';
+import 'agenda_screen.dart';
+import 'guide_screen.dart';
+import 'impact_calculator_screen.dart';
+import 'riwayat_screen.dart';
+import 'weekly_challenge_screen.dart';
+
+// ==================================================================
+// PALET WARNA (Terintegrasi dengan AppColors)
+// ==================================================================
+
+const Color _kDarkText = Color(0xFF1F2A24);
+const Color _kMutedText = Color(0xFF6B7A72);
+const Color _kBorderColor = Color(0xFFEBF2EC);
+
+// ==================================================================
+// STATE BAHASA
+// ==================================================================
+
+class AppStrings {
+  final int lang;
+  AppStrings(this.lang);
+
+  String t(String key) {
+    const id = {
+      'greeting_morning': 'Selamat Pagi',
+      'greeting_noon': 'Selamat Siang',
+      'greeting_evening': 'Selamat Sore',
+      'greeting_night': 'Selamat Malam',
+      'nav_home': 'Beranda',
+      'nav_find': 'Cari Titik',
+      'nav_learn': 'Belajar',
+      'nav_profile': 'Profil',
+      'weekly_challenge': 'Tantangan Mingguan',
+      'sustainability_tips': 'Tips Ramah Lingkungan',
+      'show_all': 'Lihat semua',
+      'waste_category': 'Kategori Sampah',
+      'recycled': 'Daur Ulang',
+      'co2_saved': 'CO₂ Dihemat',
+      'points': 'Poin',
+      'article_food': 'Dari Kebun ke Meja: Belanja Minim Sampah',
+      'article_eco': 'Tips Rumah Ramah Lingkungan',
+      'category_food': 'Makanan',
+      'category_eco': 'Gaya Hidup',
+      'duration_12': '12 mnt',
+      'duration_5': '5 mnt',
+      'notif_title': 'Notifikasi',
+      'notif_empty': 'Belum ada notifikasi',
+      'notif_desc': 'Notifikasi aktivitas Pilara akan muncul di sini.',
+      'community_title': 'Komunitas',
+      'community_desc': 'Aksi bersih-bersih pantai di Bali. Ayo ikut!',
+      'community_detail': 'Lihat detail',
+      'join': 'Ikut Tantangan',
+      'joined': 'Diikuti',
+      'level_badge': 'Level',
+      'how_to_earn': 'Cara Poin',
+      'history': 'Riwayat',
+      'impact_calc': 'Kalkulator',
+      'challenge': 'Challenge',
+      'agenda': 'Agenda',
+      'guide': 'Panduan',
+      'progress_level': '100 poin lagi menuju Level 1',
+      'scan_first': 'Scan Sampah',
+      'waste_organic': 'Organik',
+      'waste_inorganic': 'Anorganik',
+      'waste_b3': 'B3',
+      'waste_other': 'Residu',
+      'waste_organic_sub': 'Sisa makanan, daun',
+      'waste_inorganic_sub': 'Plastik, kaleng, kertas',
+      'waste_b3_sub': 'Baterai, lampu, obat',
+      'waste_other_sub': 'Popok, tisu bekas',
+      'banner_title': 'Bingung memilah?',
+      'banner_desc': 'Scan sampahmu, Pilara kasih tahu kategorinya.',
+      'banner_btn': 'Scan',
+      'ev1_title': 'Aksi Bersih Pantai Kuta',
+      'ev1_loc': 'Pantai Kuta, Bali',
+      'ev2_title': 'Workshop Kompos untuk Pemula',
+      'ev2_loc': 'Online • Zoom',
+      'month_nov': 'Nov',
+      'month_dec': 'Des',
+      'going': 'ikut',
+      'join_short': 'Ikut',
+      'leave_short': 'Batal',
+      'event_full': 'Penuh',
+      'events_empty': 'Belum ada acara',
+      'events_load_error': 'Acara gagal dimuat. Coba lagi.',
+      'retry': 'Coba lagi',
+      'ev3_title': 'Setor Bareng Bank Sampah',
+      'ev3_loc': 'Bank Sampah Melati',
+    };
+    const en = {
+      'greeting_morning': 'Good Morning',
+      'greeting_noon': 'Good Afternoon',
+      'greeting_evening': 'Good Evening',
+      'greeting_night': 'Good Night',
+      'nav_home': 'Home',
+      'nav_find': 'Find Point',
+      'nav_learn': 'Learn',
+      'nav_profile': 'Profile',
+      'weekly_challenge': 'Weekly Challenge',
+      'sustainability_tips': 'Sustainability Tips',
+      'show_all': 'Show all',
+      'waste_category': 'Waste Category',
+      'recycled': 'Recycled',
+      'co2_saved': 'CO₂ Saved',
+      'points': 'Points',
+      'article_food': 'From Farm to Fork: Zero-Waste Shopping',
+      'article_eco': 'Eco-Friendly Home Hacks',
+      'category_food': 'Food',
+      'category_eco': 'Eco-living',
+      'duration_12': '12 min',
+      'duration_5': '5 min',
+      'notif_title': 'Notifications',
+      'notif_empty': 'No notifications yet',
+      'notif_desc': 'Pilara activity notifications will appear here.',
+      'community_title': 'Community',
+      'community_desc': 'Beach clean-up in Bali. Join us!',
+      'community_detail': 'View detail',
+      'join': 'Join Challenge',
+      'joined': 'Joined',
+      'level_badge': 'Level',
+      'how_to_earn': 'How to Earn',
+      'history': 'History',
+      'impact_calc': 'Calculator',
+      'challenge': 'Challenge',
+      'agenda': 'Agenda',
+      'guide': 'Guide',
+      'progress_level': '100 points to Level 1',
+      'scan_first': 'Scan Waste',
+      'waste_organic': 'Organic',
+      'waste_inorganic': 'Inorganic',
+      'waste_b3': 'Hazardous',
+      'waste_other': 'Residual',
+      'waste_organic_sub': 'Food scraps, leaves',
+      'waste_inorganic_sub': 'Plastic, cans, paper',
+      'waste_b3_sub': 'Batteries, lamps, meds',
+      'waste_other_sub': 'Diapers, used tissues',
+      'banner_title': 'Confused about sorting?',
+      'banner_desc': 'Scan your waste, Pilara will tell you the category.',
+      'banner_btn': 'Scan',
+      'ev1_title': 'Kuta Beach Clean-up',
+      'ev1_loc': 'Kuta Beach, Bali',
+      'ev2_title': 'Composting Workshop for Beginners',
+      'ev2_loc': 'Online • Zoom',
+      'month_nov': 'Nov',
+      'month_dec': 'Dec',
+      'going': 'going',
+      'join_short': 'Join',
+      'leave_short': 'Leave',
+      'event_full': 'Full',
+      'events_empty': 'No events available',
+      'events_load_error': 'Events failed to load. Tap to retry.',
+      'retry': 'Retry',
+      'ev3_title': 'Group Drop-off at Waste Bank',
+      'ev3_loc': 'Melati Waste Bank',
+    };
+    return (lang == 0 ? id : en)[key] ?? key;
+  }
+}
+
+// ==================================================================
+// DATA PLACEHOLDER
+// ==================================================================
+
+// ==================================================================
+// HOME SCREEN
+// ==================================================================
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -19,231 +185,293 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // ============================================================
-  // INDEX HALAMAN
-  // ============================================================
-  //
-  // 0 = Home
-  // 1 = Pilah
-  // 2 = Riwayat
-  // 3 = Profile
-  //
-  // ============================================================
-
   int currentIndex = 0;
-  final _homeContentKey = GlobalKey<_HomeContentState>();
+  final _homeKey = GlobalKey<_HomeContentState>();
+
+  void _goTo(int index) {
+    if (index == 0 && currentIndex != 0) {
+      _homeKey.currentState?._loadDashboard();
+      _homeKey.currentState?._loadEvents();
+    }
+    setState(() => currentIndex = index);
+  }
 
   late final List<Widget> pages = [
-    HomeContent(key: _homeContentKey),
-    PilahScreen(),
-    RiwayatScreen(),
-    ProfileScreen()
+    HomeContent(key: _homeKey, onNavigateTab: _goTo),
+    const CameraScreen(),
+    const PilahScreen(),
+    const LearnScreen(),
+    const ProfileScreen(),
   ];
-
-  // ============================================================
-  // BUKA KAMERA
-  // ============================================================
-
-  Future<void> _openCamera() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const CameraScreen(),
-      ),
-    );
-    _homeContentKey.currentState?._loadActivities();
-  }
-
-  // ============================================================
-  // INDEX NAVBAR
-  // ============================================================
-
-  int get navigationIndex {
-    if (currentIndex >= 2) {
-      return currentIndex + 1;
-    }
-
-    return currentIndex;
-  }
-
-  // ============================================================
-  // BUILD
-  // ============================================================
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: IndexedStack(index: currentIndex, children: pages),
+      bottomNavigationBar: ValueListenableBuilder<int>(
+        valueListenable: appLanguage,
+        builder: (context, lang, _) {
+          return _BottomBar(
+            currentIndex: currentIndex,
+            onTap: _goTo,
+            lang: lang,
+          );
+        },
+      ),
+    );
+  }
+}
 
-      body: pages[currentIndex],
-      floatingActionButton: currentIndex == 0
-          ? FloatingActionButton.extended(
-              backgroundColor: Colors.green.shade700,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.eco_outlined),
-              label: const Text('Pilala'),
-              onPressed: () {
-                showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) => const FractionallySizedBox(
-                    heightFactor: 0.88,
-                    child: ClipRRect(
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(24)),
-                      child: PilalaChatSheet(),
+// ==================================================================
+// BOTTOM BAR
+// ==================================================================
+
+class _BottomBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+  final int lang;
+
+  const _BottomBar({
+    required this.currentIndex,
+    required this.onTap,
+    required this.lang,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings(lang);
+
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 100,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 10,
+              height: 66,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0A000000),
+                      blurRadius: 20,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    _NavItem(
+                      label: s.t('nav_home'),
+                      icon: Icons.home_outlined,
+                      selectedIcon: Icons.home_rounded,
+                      selected: currentIndex == 0,
+                      onTap: () => onTap(0),
+                    ),
+                    _NavItem(
+                      label: s.t('nav_find'),
+                      icon: Icons.location_on_outlined,
+                      selectedIcon: Icons.location_on_rounded,
+                      selected: currentIndex == 2,
+                      onTap: () => onTap(2),
+                    ),
+                    const SizedBox(width: 72),
+                    _NavItem(
+                      label: s.t('nav_learn'),
+                      icon: Icons.menu_book_outlined,
+                      selectedIcon: Icons.menu_book_rounded,
+                      selected: currentIndex == 3,
+                      onTap: () => onTap(3),
+                    ),
+                    _NavItem(
+                      label: s.t('nav_profile'),
+                      icon: Icons.person_outline_rounded,
+                      selectedIcon: Icons.person_rounded,
+                      selected: currentIndex == 4,
+                      onTap: () => onTap(4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 36,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Tooltip(
+                  message: lang == 0 ? 'Pilah Sampah' : 'Sort Waste',
+                  child: GestureDetector(
+                    onTap: () => onTap(1),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.background,
+                          width: 5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                AppColors.primaryGreen.withValues(alpha: 0.3),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        currentIndex == 1
+                            ? Icons.recycling_rounded
+                            : Icons.center_focus_strong_rounded,
+                        color: AppColors.white,
+                        size: 28,
+                      ),
                     ),
                   ),
-                );
-              },
-            )
-          : null,
-
-      // ========================================================
-      // BOTTOM NAVIGATION
-      // ========================================================
-
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationIndex,
-
-        onDestinationSelected: (index) {
-          // ----------------------------------------------------
-          // KAMERA
-          // ----------------------------------------------------
-
-          if (index == 2) {
-            _openCamera();
-            return;
-          }
-
-          // ----------------------------------------------------
-          // HOME
-          // ----------------------------------------------------
-
-          if (index == 0) {
-            setState(() {
-              currentIndex = 0;
-            });
-            return;
-          }
-
-          // ----------------------------------------------------
-          // PILAH
-          // ----------------------------------------------------
-
-          if (index == 1) {
-            setState(() {
-              currentIndex = 1;
-            });
-            return;
-          }
-
-          // ----------------------------------------------------
-          // RIWAYAT
-          // ----------------------------------------------------
-
-          if (index == 3) {
-            setState(() {
-              currentIndex = 2;
-            });
-            return;
-          }
-
-          // ----------------------------------------------------
-          // PROFILE
-          // ----------------------------------------------------
-
-          if (index == 4) {
-            setState(() {
-              currentIndex = 3;
-            });
-          }
-        },
-
-        // ======================================================
-        // NAVIGATION ITEMS
-        // ======================================================
-
-        destinations: [
-          // ----------------------------------------------------
-          // HOME
-          // ----------------------------------------------------
-
-          const NavigationDestination(
-            icon: Icon(
-              Icons.home_outlined,
-            ),
-            selectedIcon: Icon(
-              Icons.home,
-            ),
-            label: 'Home',
-          ),
-
-          // ----------------------------------------------------
-          // PILAH
-          // ----------------------------------------------------
-
-          const NavigationDestination(
-            icon: Icon(
-              Icons.recycling_outlined,
-            ),
-            selectedIcon: Icon(
-              Icons.recycling,
-            ),
-            label: 'Pilah',
-          ),
-
-          // ----------------------------------------------------
-          // KAMERA
-          // ----------------------------------------------------
-
-          NavigationDestination(
-            icon: Container(
-              width: 58,
-              height: 58,
-              decoration: const BoxDecoration(
-                color: Color(0xFF3F7040),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.camera_alt,
-                color: Colors.white,
-                size: 28,
+                ),
               ),
             ),
-            label: 'Foto',
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.label,
+    required this.icon,
+    required this.selectedIcon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final color = selected ? colors.primary : colors.onSurfaceVariant;
+
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(selected ? selectedIcon : icon, size: 24, color: color),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ==================================================================
+// WARNA AKSEN TAMBAHAN (untuk ikon & kartu berwarna)
+// ==================================================================
+
+const Color _kBlueBg = Color(0xFFE8F1FE);
+const Color _kBlueFg = Color(0xFF3B82F6);
+const Color _kRoseBg = Color(0xFFFDE8EC);
+const Color _kRoseFg = Color(0xFFE5486A);
+const Color _kGreyBg = Color(0xFFEEF1EF);
+
+// ==================================================================
+// TOMBOL REUSABLE
+// Dibuat dari Material + InkWell supaya tidak terpengaruh
+// ElevatedButtonTheme global (penyebab teks tombol terpotong).
+// ==================================================================
+
+class _AppButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+  final Color background;
+  final Color foreground;
+  final double height;
+  final double fontSize;
+  final double radius;
+
+  const _AppButton({
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.background = AppColors.primaryGreen,
+    this.foreground = AppColors.white,
+    this.height = 46,
+    this.fontSize = 14,
+    this.radius = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide.none,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: height,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: fontSize + 4, color: foreground),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w700,
+                    color: foreground,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ],
           ),
-
-          // ----------------------------------------------------
-          // RIWAYAT
-          // ----------------------------------------------------
-
-          const NavigationDestination(
-            icon: Icon(
-              Icons.history_outlined,
-            ),
-            selectedIcon: Icon(
-              Icons.history,
-            ),
-            label: 'Riwayat',
-          ),
-
-          // ----------------------------------------------------
-          // PROFILE
-          // ----------------------------------------------------
-
-          const NavigationDestination(
-            icon: Icon(
-              Icons.person_outline,
-            ),
-            selectedIcon: Icon(
-              Icons.person,
-            ),
-            label: 'Profile',
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -254,468 +482,799 @@ class _HomeScreenState extends State<HomeScreen> {
 // ==================================================================
 
 class HomeContent extends StatefulWidget {
-  const HomeContent({super.key});
+  final ValueChanged<int>? onNavigateTab;
+
+  const HomeContent({super.key, this.onNavigateTab});
 
   @override
   State<HomeContent> createState() => _HomeContentState();
 }
 
 class _HomeContentState extends State<HomeContent> {
+  static const double _hPad = 20;
+  static const double _gap = 22; // jarak antar section
   AppUser? _user;
   ActivitySummary? _activitySummary;
-  String? _activityError;
-  late Future<List<Article>> _articles;
+  List<CommunityEvent> _events = [];
+  final Set<String> _eventActionsInProgress = {};
+  bool _isLoadingEvents = true;
+  String? _eventsError;
+  late Future<List<ArticleMetadata>> _articlesFuture;
 
   @override
   void initState() {
     super.initState();
-    _loadActivities();
-    _articles = loadArticleCatalog(limit: 3);
+    _loadDashboard();
+    _loadEvents();
+    _articlesFuture = PilaraApi.instance.articles();
   }
 
-  Future<void> _loadActivities() async {
-    try {
-      final user = await PilaraApi.instance.currentUser();
-      if (user == null) {
-        throw const ApiException('Sesi berakhir. Silakan masuk kembali.');
-      }
-      final result = await PilaraApi.instance.fetchActivities();
-      if (!mounted) return;
+  Future<void> _loadEvents() async {
+    if (mounted) {
       setState(() {
-        _user = user;
-        _activitySummary = result;
-        _activityError = null;
+        _isLoadingEvents = true;
+        _eventsError = null;
       });
-    } on ApiException catch (error) {
+    }
+    try {
+      final events = await PilaraApi.instance.events();
       if (!mounted) return;
       setState(() {
-        _activityError = error.message;
+        _events = events;
+        _isLoadingEvents = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _eventsError = error.toString();
+        _isLoadingEvents = false;
       });
     }
   }
 
+  Future<void> _toggleEventRegistration(CommunityEvent event) async {
+    if (_eventActionsInProgress.contains(event.id)) return;
+    setState(() => _eventActionsInProgress.add(event.id));
+    try {
+      final updated = event.isJoined
+          ? await PilaraApi.instance.leaveEvent(event.id)
+          : await PilaraApi.instance.joinEvent(event.id);
+      if (!mounted) return;
+      setState(() {
+        final index = _events.indexWhere((item) => item.id == event.id);
+        if (index != -1) _events[index] = updated;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString())),
+      );
+      await _loadEvents();
+    } finally {
+      if (mounted) {
+        setState(() => _eventActionsInProgress.remove(event.id));
+      }
+    }
+  }
+
+  Future<void> _loadDashboard() async {
+    try {
+      final results = await Future.wait<Object>([
+        PilaraApi.instance.currentUser(),
+        PilaraApi.instance.activities(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _user = results[0] as AppUser;
+        _activitySummary = results[1] as ActivitySummary;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString()),
+          action: SnackBarAction(
+            label: appLanguage.value == 1 ? 'Retry' : 'Coba lagi',
+            onPressed: _loadDashboard,
+          ),
+        ),
+      );
+    }
+  }
+
+  String _greeting(AppStrings s) {
+    final hour = DateTime.now().hour;
+    if (hour < 11) return s.t('greeting_morning');
+    if (hour < 15) return s.t('greeting_noon');
+    if (hour < 18) return s.t('greeting_evening');
+    return s.t('greeting_night');
+  }
+
+  Widget _px(Widget child) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _hPad),
+        child: child,
+      );
+
+  Widget _section(
+    String title,
+    Widget child, {
+    bool padChild = true,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _px(_SectionHeader(title)),
+        const SizedBox(height: 10),
+        padChild ? _px(child) : child,
+      ],
+    );
+  }
+
+  void _goScan() => widget.onNavigateTab?.call(1);
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ======================================================
-            // HEADER
-            // ======================================================
+    final mq = MediaQuery.of(context);
+    final clamped = mq.textScaler.clamp(
+      minScaleFactor: 0.9,
+      maxScaleFactor: 1.15,
+    );
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Halo, ${_user?.name ?? 'Pilara'}! 👋',
-                      style: TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 5),
-                    Text(
-                      'Mari jaga bumi bersama.',
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+    return ValueListenableBuilder<int>(
+      valueListenable: appLanguage,
+      builder: (context, lang, _) {
+        final s = AppStrings(lang);
 
-                // ------------------------------------------------
-                // NOTIFICATION BUTTON
-                // ------------------------------------------------
-
-                Material(
-                  color: Theme.of(context).colorScheme.surface,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    onTap: () {
-                      showModalBottomSheet(
-                        context: context,
-                        backgroundColor: Colors.transparent,
-                        builder: (context) {
-                          return const _NotificationSheet();
-                        },
-                      );
-                    },
-                    customBorder: const CircleBorder(),
-                    child: const SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Icon(
-                        Icons.notifications_none_rounded,
-                        color: Colors.green,
-                        size: 25,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 25),
-
-            // ======================================================
-            // POINT CARD
-            // ======================================================
-
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.green.shade700,
-                    Colors.green.shade500,
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
+        return MediaQuery(
+          data: mq.copyWith(textScaler: clamped),
+          child: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.only(top: 12, bottom: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 55,
-                    height: 55,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(
-                        alpha: 0.2,
+                  _px(_buildHeader(s)),
+                  const SizedBox(height: 16),
+                  _px(_buildHeroCard(s)),
+                  const SizedBox(height: 14),
+                  _px(_ShortcutGrid(lang: lang)),
+                  const SizedBox(height: _gap),
+
+                  // Tantangan Mingguan
+                  _section(
+                    s.t('weekly_challenge'),
+                    _ChallengeCard(
+                      s: s,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const WeeklyChallengeScreen(),
+                        ),
                       ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.eco,
-                      color: Colors.white,
-                      size: 30,
                     ),
                   ),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Poin Pilara',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _activitySummary == null
-                              ? '—'
-                              : '${_activitySummary!.totalPoints} Poin',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 23,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: _gap),
+
+                  // Komunitas
+                  _section(
+                    s.t('community_title'),
+                    _buildCommunity(s),
+                    padChild: false,
                   ),
-                  const Icon(
-                    Icons.arrow_forward_ios,
-                    color: Colors.white,
-                    size: 18,
+                  const SizedBox(height: _gap),
+
+                  // Tips Ramah Lingkungan
+                  _section(
+                    s.t('sustainability_tips'),
+                    _buildTips(s),
+                    padChild: false,
                   ),
+                  const SizedBox(height: _gap),
+
+                  // Kategori Sampah
+                  _section(
+                    s.t('waste_category'),
+                    _WasteCategoryGrid(lang: lang),
+                  ),
+                  const SizedBox(height: _gap),
+
+                  // Banner CTA Bawah
+                  _px(_BottomBanner(lang: lang, onTap: _goScan)),
                 ],
               ),
             ),
+          ),
+        );
+      },
+    );
+  }
 
-            const SizedBox(height: 25),
+  // ----------------------------------------------------------------
+  // HEADER
+  // ----------------------------------------------------------------
 
-            // ======================================================
-            // PILAH SAMPAH
-            // ======================================================
+  Widget _headerIconButton({
+    required Widget child,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: _kBorderColor),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: SizedBox(width: 42, height: 42, child: child),
+      ),
+    );
+  }
 
-            const Text(
-              'Pilah Sampah',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+  Widget _buildHeader(AppStrings s) {
+    return Row(
+      children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.mint,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: UserAvatar(
+            avatarUrl: _user?.avatarUrl,
+            iconSize: 26,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Halo, ${_user?.name ?? ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              'Kenali jenis sampah dan tempatkan dengan benar.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 14,
+              const SizedBox(height: 2),
+              Text(
+                _greeting(s),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
+            ],
+          ),
+        ),
+        Tooltip(
+          message: 'Tanya Pilara',
+          child: _headerIconButton(
+            onTap: () => showPilaraChat(
+              context,
+              onClassificationRecorded: _loadDashboard,
             ),
+            child: const Icon(
+              Icons.smart_toy_outlined,
+              color: AppColors.primaryGreen,
+              size: 22,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _headerIconButton(
+          onTap: () {
+            showModalBottomSheet(
+              context: context,
+              backgroundColor: Colors.transparent,
+              builder: (context) => _NotificationSheet(s: s),
+            );
+          },
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(
+                Icons.notifications_none_rounded,
+                color: AppColors.primaryGreen,
+                size: 22,
+              ),
+              Positioned(
+                top: 10,
+                right: 11,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.white, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
-            const SizedBox(height: 15),
+  // ----------------------------------------------------------------
+  // HERO CARD (poin + progress + statistik + tombol scan)
+  // ----------------------------------------------------------------
 
-            // ======================================================
-            // CATEGORY ROW 1
-            // ======================================================
+  Widget _decorCircle(double size, double alpha) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.white.withValues(alpha: alpha),
+      ),
+    );
+  }
 
-            Row(
+  Widget _buildHeroCard(AppStrings s) {
+    final points = _activitySummary?.totalPoints ?? 0;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned(right: -30, top: -42, child: _decorCircle(110, 0.06)),
+          Positioned(right: 50, bottom: -56, child: _decorCircle(84, 0.04)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: _WasteCategory(
-                    icon: _getWasteIcon(
-                      dummyWasteCategories[0]['icon'],
-                    ),
-                    title: dummyWasteCategories[0]['title'],
-                    subtitle: dummyWasteCategories[0]['subtitle'],
-                    color: _getWasteColor(
-                      dummyWasteCategories[0]['color'],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _WasteCategory(
-                    icon: _getWasteIcon(
-                      dummyWasteCategories[1]['icon'],
-                    ),
-                    title: dummyWasteCategories[1]['title'],
-                    subtitle: dummyWasteCategories[1]['subtitle'],
-                    color: _getWasteColor(
-                      dummyWasteCategories[1]['color'],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // ======================================================
-            // CATEGORY ROW 2
-            // ======================================================
-
-            Row(
-              children: [
-                Expanded(
-                  child: _WasteCategory(
-                    icon: _getWasteIcon(
-                      dummyWasteCategories[2]['icon'],
-                    ),
-                    title: dummyWasteCategories[2]['title'],
-                    subtitle: dummyWasteCategories[2]['subtitle'],
-                    color: _getWasteColor(
-                      dummyWasteCategories[2]['color'],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _WasteCategory(
-                    icon: _getWasteIcon(
-                      dummyWasteCategories[3]['icon'],
-                    ),
-                    title: dummyWasteCategories[3]['title'],
-                    subtitle: dummyWasteCategories[3]['subtitle'],
-                    color: _getWasteColor(
-                      dummyWasteCategories[3]['color'],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 28),
-
-            // ======================================================
-            // ARTIKEL
-            // ======================================================
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const Text(
-                  'Artikel Pilara',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-
-                // ------------------------------------------------
-                // SELENGKAPNYA
-                // ------------------------------------------------
-
-                GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamed(
-                      context,
-                      AppRouter.articles,
-                    );
-                  },
-                  child: Text(
-                    'Selengkapnya',
-                    style: TextStyle(
-                      color: Colors.green.shade700,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              'Tips sederhana untuk menjaga lingkungan.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 14,
-              ),
-            ),
-
-            const SizedBox(height: 15),
-
-            // ======================================================
-            // 3 ARTIKEL HOME
-            // ======================================================
-
-            SizedBox(
-              height: 205,
-              child: FutureBuilder<List<Article>>(
-                future: _articles,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return _DashboardMessage(
-                      message: snapshot.error.toString(),
-                      actionLabel: 'Coba lagi',
-                      onPressed: () {
-                        setState(() {
-                          _articles = loadArticleCatalog(limit: 3);
-                        });
-                      },
-                    );
-                  }
-                  final articles = snapshot.data;
-                  if (articles == null) {
-                    return const Center(
-                      child: CircularProgressIndicator(),
-                    );
-                  }
-                  if (articles.isEmpty) {
-                    return const Center(child: Text('Belum ada artikel.'));
-                  }
-                  return ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: articles.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
-                    itemBuilder: (context, index) => _ArticleCard(
-                      article: articles[index],
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // ======================================================
-            // AKTIVITAS TERBARU
-            // ======================================================
-
-            const Text(
-              'Aktivitas Terbaru',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 15),
-
-            // ------------------------------------------------------
-            // BELUM ADA AKTIVITAS
-            // ------------------------------------------------------
-
-            if (_activityError != null)
-              _DashboardMessage(
-                message: _activityError!,
-                actionLabel: 'Coba lagi',
-                onPressed: _loadActivities,
-              )
-            else if (_activitySummary == null)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_activitySummary!.activities.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  vertical: 25,
-                  horizontal: 20,
-                ),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
+                // Baris 1: poin + pill level
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Icon(
-                      Icons.eco_outlined,
-                      size: 42,
-                      color: Colors.green.shade400,
-                    ),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Belum ada aktivitas',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.t('points'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
+                          Text(
+                            '$points',
+                            style: const TextStyle(
+                              fontSize: 32,
+                              height: 1.1,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.white,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'Hasil klasifikasi tersimpan di riwayat. '
-                      'Poin diberikan setelah setoran terverifikasi.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.military_tech_rounded,
+                            size: 16,
+                            color: AppColors.white,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${s.t('level_badge')} —',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.white,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-
-            // ------------------------------------------------------
-            // AKTIVITAS
-            // ------------------------------------------------------
-
-            ...?_activitySummary?.activities.take(3).map(
-              (activity) {
-                return Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: 10,
+                const SizedBox(height: 10),
+                const SizedBox(height: 10),
+                Text(
+                  appLanguage.value == 0
+                      ? 'Level belum tersedia'
+                      : 'Level is not available yet',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.white.withValues(alpha: 0.85),
                   ),
-                  child: _ActivityItem(
-                    icon: _getActivityIcon(
-                      _activityIconName(activity.wasteType),
+                ),
+                const SizedBox(height: 10),
+                // Baris 3: statistik inline
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 4,
+                  children: [
+                    _InlineStat(
+                      icon: Icons.recycling_rounded,
+                      value: '—',
+                      label: s.t('recycled'),
                     ),
-                    title: activity.title,
-                    subtitle: activity.subtitle,
-                    points: activity.points.toString(),
-                  ),
-                );
-              },
+                    _InlineStat(
+                      icon: Icons.eco_rounded,
+                      value: '—',
+                      label: s.t('co2_saved'),
+                    ),
+                  ],
+                ),
+              ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
 
-            const SizedBox(height: 20),
+  // ----------------------------------------------------------------
+  // KOMUNITAS
+  // ----------------------------------------------------------------
+
+  Widget _buildCommunity(AppStrings s) {
+    if (_isLoadingEvents) {
+      return const SizedBox(
+        height: 226,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_eventsError != null) {
+      return SizedBox(
+        height: 226,
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(s.t('events_load_error')),
+              const SizedBox(height: 4),
+              Text(
+                _eventsError!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11, color: _kMutedText),
+              ),
+              TextButton(
+                onPressed: _loadEvents,
+                child: Text(s.t('retry')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_events.isEmpty) {
+      return SizedBox(
+        height: 226,
+        child: Center(child: Text(s.t('events_empty'))),
+      );
+    }
+    return SizedBox(
+      height: 226,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: _hPad),
+        children: _events.map((event) {
+          final date = event.startsAt;
+          final monthNames = s.lang == 0
+              ? const [
+                  'Jan',
+                  'Feb',
+                  'Mar',
+                  'Apr',
+                  'Mei',
+                  'Jun',
+                  'Jul',
+                  'Agu',
+                  'Sep',
+                  'Okt',
+                  'Nov',
+                  'Des',
+                ]
+              : const [
+                  'Jan',
+                  'Feb',
+                  'Mar',
+                  'Apr',
+                  'May',
+                  'Jun',
+                  'Jul',
+                  'Aug',
+                  'Sep',
+                  'Oct',
+                  'Nov',
+                  'Dec',
+                ];
+          final type = switch (event.type) {
+            'workshop' => _EventType.workshop,
+            'bank' => _EventType.bank,
+            _ => _EventType.cleanup,
+          };
+          return Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: _CommunityCard(
+              event: event,
+              day: date.day.toString(),
+              month: monthNames[date.month - 1],
+              going: '${event.participantCount} ${s.t('going')}',
+              type: type,
+              joinLabel: s.t('join_short'),
+              joinedLabel: s.t('leave_short'),
+              fullLabel: s.t('event_full'),
+              busy: _eventActionsInProgress.contains(event.id),
+              onToggle: () => _toggleEventRegistration(event),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------------
+  // TIPS
+  // ----------------------------------------------------------------
+
+  Widget _buildTips(AppStrings s) {
+    return SizedBox(
+      height: 200,
+      child: FutureBuilder<List<ArticleMetadata>>(
+        future: _articlesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: TextButton(
+                onPressed: () => setState(
+                  () => _articlesFuture = PilaraApi.instance.articles(),
+                ),
+                child: Text(
+                  s.lang == 0
+                      ? 'Artikel gagal dimuat. Coba lagi.'
+                      : 'Articles failed to load. Retry.',
+                ),
+              ),
+            );
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final articles = snapshot.data!.take(4).toList();
+          if (articles.isEmpty) {
+            return Center(
+              child: Text(
+                s.lang == 0 ? 'Belum ada artikel.' : 'No articles available.',
+              ),
+            );
+          }
+          return ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: _hPad),
+            itemCount: articles.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final article = articles[index];
+              return _ArticleCard(
+                title: article.title,
+                imageUrl: article.headerImage,
+                category: article.category,
+                duration: article.readTime,
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ==================================================================
+// STATISTIK INLINE (kartu poin)
+// ==================================================================
+
+class _InlineStat extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final String label;
+
+  const _InlineStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: AppColors.white.withValues(alpha: 0.9)),
+        const SizedBox(width: 5),
+        Text.rich(
+          TextSpan(
+            text: '$value ',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: AppColors.white,
+            ),
+            children: [
+              TextSpan(
+                text: label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.white.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ==================================================================
+// SHORTCUT / FITUR (ringkas, 4 x 2 dalam satu kartu)
+// ==================================================================
+
+class _ShortcutItem {
+  final IconData icon;
+  final String label;
+  final Color bg;
+  final Color fg;
+  final VoidCallback? onTap;
+
+  const _ShortcutItem(
+    this.icon,
+    this.label,
+    this.bg,
+    this.fg, {
+    this.onTap,
+  });
+}
+
+class _ShortcutGrid extends StatelessWidget {
+  final int lang;
+  const _ShortcutGrid({required this.lang});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings(lang);
+
+    final items = <_ShortcutItem>[
+      _ShortcutItem(Icons.military_tech_rounded, s.t('level_badge'),
+          AppColors.mint, AppColors.primaryGreen),
+      _ShortcutItem(Icons.stars_rounded, s.t('how_to_earn'), AppColors.mint,
+          AppColors.primaryGreen),
+      _ShortcutItem(Icons.history_rounded, s.t('history'), AppColors.mint,
+          AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const RiwayatScreen(),
+                ),
+              )),
+      _ShortcutItem(Icons.calculate_rounded, s.t('impact_calc'), AppColors.mint,
+          AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ImpactCalculatorScreen(),
+                ),
+              )),
+      _ShortcutItem(Icons.emoji_events_rounded, s.t('challenge'),
+          AppColors.mint, AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const WeeklyChallengeScreen(),
+                ),
+              )),
+      _ShortcutItem(Icons.event_rounded, s.t('agenda'), AppColors.mint,
+          AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AgendaScreen(),
+                ),
+              )),
+      _ShortcutItem(Icons.menu_book_rounded, s.t('guide'), AppColors.mint,
+          AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const GuideScreen(),
+                ),
+              )),
+    ];
+
+    Widget row(List<_ShortcutItem> rowItems) => Row(
+          children: [
+            for (final item in rowItems)
+              Expanded(child: _ShortcutCell(item: item)),
+            if (rowItems.length < 4) const Expanded(child: SizedBox.shrink()),
+          ],
+        );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kBorderColor),
+      ),
+      child: Column(
+        children: [
+          row(items.sublist(0, 4)),
+          const SizedBox(height: 10),
+          row(items.sublist(4)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShortcutCell extends StatelessWidget {
+  final _ShortcutItem item;
+  const _ShortcutCell({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: item.onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: item.bg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(item.icon, color: item.fg, size: 22),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              item.label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: _kDarkText,
+              ),
+            ),
           ],
         ),
       ),
@@ -724,26 +1283,806 @@ class _HomeContentState extends State<HomeContent> {
 }
 
 // ==================================================================
-// NOTIFICATION SHEET
+// SECTION HEADER
 // ==================================================================
 
-class _NotificationSheet extends StatelessWidget {
-  const _NotificationSheet();
+class _SectionHeader extends StatelessWidget {
+  final String label;
+
+  const _SectionHeader(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ==================================================================
+// TANTANGAN MINGGUAN
+// ==================================================================
+
+class _ChallengeCard extends StatelessWidget {
+  final AppStrings s;
+  final VoidCallback onTap;
+
+  const _ChallengeCard({required this.s, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isEnglish = s.lang == 1;
+    return Material(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: _kBorderColor),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.emoji_events_outlined,
+                color: AppColors.primaryGreen,
+                size: 30,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.t('weekly_challenge'),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: _kDarkText,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    _Chip(
+                      icon: Icons.info_outline_rounded,
+                      label: isEnglish
+                          ? 'No active challenge'
+                          : 'Belum ada tantangan aktif',
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: _kMutedText),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _Chip({
+    required this.icon,
+    required this.label,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        30,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(28),
+        color: AppColors.mint,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: AppColors.primaryGreen),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.primaryGreen,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ==================================================================
+// KOMUNITAS (kartu event horizontal)
+// ==================================================================
+
+enum _EventType { cleanup, workshop, bank }
+
+class _CommunityCard extends StatelessWidget {
+  final CommunityEvent event;
+  final String day;
+  final String month;
+  final String going;
+  final _EventType type;
+  final String joinLabel;
+  final String joinedLabel;
+  final String fullLabel;
+  final bool busy;
+  final VoidCallback onToggle;
+
+  const _CommunityCard({
+    required this.event,
+    required this.day,
+    required this.month,
+    required this.going,
+    required this.type,
+    required this.joinLabel,
+    required this.joinedLabel,
+    required this.fullLabel,
+    required this.busy,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isJoined = event.isJoined;
+    final canToggle = isJoined || event.registrationOpen;
+    final actionLabel = busy
+        ? '...'
+        : isJoined
+            ? joinedLabel
+            : event.registrationOpen
+                ? joinLabel
+                : fullLabel;
+    return Container(
+      width: 260,
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kBorderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _EventCover(type: type, imageUrl: event.coverImage),
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.white.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 11,
+                          color: AppColors.primaryGreen,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$day $month',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: _kDarkText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  event.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.25,
+                    fontWeight: FontWeight.w800,
+                    color: _kDarkText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_rounded,
+                      size: 13,
+                      color: _kMutedText,
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        event.location,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: _kMutedText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        going,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: _kDarkText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _AppButton(
+                      label: actionLabel,
+                      background: isJoined
+                          ? AppColors.mint
+                          : canToggle
+                              ? AppColors.primaryGreen
+                              : _kGreyBg,
+                      foreground: isJoined
+                          ? AppColors.primaryGreen
+                          : canToggle
+                              ? AppColors.white
+                              : _kMutedText,
+                      height: 32,
+                      fontSize: 12,
+                      radius: 10,
+                      onTap: canToggle && !busy ? onToggle : () {},
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cover event: foto penyelenggara bila ada, kalau tidak ilustrasi default
+/// sesuai jenis acara (bersih-bersih, workshop, bank sampah).
+class _EventCover extends StatelessWidget {
+  final _EventType type;
+  final String? imageUrl;
+
+  const _EventCover({required this.type, this.imageUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final Color top;
+    final Color bottom;
+    final Color waveBack;
+    final Color waveFront;
+    final Color iconColor;
+    final IconData icon;
+
+    switch (type) {
+      case _EventType.cleanup:
+        top = const Color(0xFFBFEBF2);
+        bottom = const Color(0xFFE8F8F4);
+        waveBack = const Color(0xFF7DD3CC);
+        waveFront = const Color(0xFF2FB1A6);
+        iconColor = const Color(0xFF0E8A7B);
+        icon = Icons.beach_access_rounded;
+        break;
+      case _EventType.workshop:
+        top = const Color(0xFFFFF1C9);
+        bottom = const Color(0xFFF3F9DF);
+        waveBack = const Color(0xFFB5E09C);
+        waveFront = const Color(0xFF6CBB6F);
+        iconColor = const Color(0xFF2E8B57);
+        icon = Icons.compost_rounded;
+        break;
+      case _EventType.bank:
+        top = const Color(0xFFDCE8FF);
+        bottom = const Color(0xFFEEF4FF);
+        waveBack = const Color(0xFFABCBF6);
+        waveFront = const Color(0xFF6BA3EA);
+        iconColor = const Color(0xFF3B82F6);
+        icon = Icons.recycling_rounded;
+        break;
+    }
+
+    final illustration = Stack(
+      fit: StackFit.expand,
+      children: [
+        CustomPaint(
+          painter: _CoverPainter(
+            top: top,
+            bottom: bottom,
+            waveBack: waveBack,
+            waveFront: waveFront,
+          ),
         ),
+        Align(
+          alignment: const Alignment(0.55, 0.05),
+          child: Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.white.withValues(alpha: 0.92),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 28, color: iconColor),
+          ),
+        ),
+      ],
+    );
+
+    if (imageUrl == null || imageUrl!.isEmpty) return illustration;
+    return Image.network(
+      imageUrl!,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) => illustration,
+    );
+  }
+}
+
+class _CoverPainter extends CustomPainter {
+  final Color top;
+  final Color bottom;
+  final Color waveBack;
+  final Color waveFront;
+
+  const _CoverPainter({
+    required this.top,
+    required this.bottom,
+    required this.waveBack,
+    required this.waveFront,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final rect = Offset.zero & size;
+
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, bottom],
+        ).createShader(rect),
+    );
+
+    // matahari / awan lembut
+    canvas.drawCircle(
+      Offset(w * 0.18, h * 0.3),
+      h * 0.16,
+      Paint()..color = AppColors.white.withValues(alpha: 0.45),
+    );
+
+    final back = Path()
+      ..moveTo(0, h * 0.62)
+      ..quadraticBezierTo(w * 0.25, h * 0.46, w * 0.5, h * 0.62)
+      ..quadraticBezierTo(w * 0.75, h * 0.78, w, h * 0.58)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(back, Paint()..color = waveBack);
+
+    final front = Path()
+      ..moveTo(0, h * 0.78)
+      ..quadraticBezierTo(w * 0.3, h * 0.64, w * 0.55, h * 0.78)
+      ..quadraticBezierTo(w * 0.8, h * 0.92, w, h * 0.74)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(front, Paint()..color = waveFront);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoverPainter old) =>
+      old.top != top ||
+      old.bottom != bottom ||
+      old.waveBack != waveBack ||
+      old.waveFront != waveFront;
+}
+
+// ==================================================================
+// KATEGORI SAMPAH (tile horizontal ringkas)
+// ==================================================================
+
+class _WasteItem {
+  final String image;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+
+  const _WasteItem({
+    required this.image,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.bg,
+    required this.fg,
+  });
+}
+
+class _WasteCategoryGrid extends StatelessWidget {
+  final int lang;
+  const _WasteCategoryGrid({required this.lang});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings(lang);
+
+    final items = <_WasteItem>[
+      _WasteItem(
+        image: 'assets/images/organik.jpg',
+        title: s.t('waste_organic'),
+        subtitle: s.t('waste_organic_sub'),
+        icon: Icons.eco_rounded,
+        bg: AppColors.mint,
+        fg: AppColors.primaryGreen,
+      ),
+      _WasteItem(
+        image: 'assets/images/anorganik.jpg',
+        title: s.t('waste_inorganic'),
+        subtitle: s.t('waste_inorganic_sub'),
+        icon: Icons.recycling_rounded,
+        bg: _kBlueBg,
+        fg: _kBlueFg,
+      ),
+      _WasteItem(
+        image: 'assets/images/sampah_b3.jpg',
+        title: s.t('waste_b3'),
+        subtitle: s.t('waste_b3_sub'),
+        icon: Icons.warning_amber_rounded,
+        bg: _kRoseBg,
+        fg: _kRoseFg,
+      ),
+      _WasteItem(
+        image: 'assets/images/sampah_lainnya.jpg',
+        title: s.t('waste_other'),
+        subtitle: s.t('waste_other_sub'),
+        icon: Icons.delete_outline_rounded,
+        bg: _kGreyBg,
+        fg: _kMutedText,
+      ),
+    ];
+
+    return GridView.builder(
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        mainAxisExtent: 72,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) => _WasteCategory(item: items[index]),
+    );
+  }
+}
+
+class _WasteCategory extends StatelessWidget {
+  final _WasteItem item;
+
+  const _WasteCategory({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: _kBorderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(9),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: Image.asset(
+                  item.image,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    color: item.bg,
+                    alignment: Alignment.center,
+                    child: Icon(item.icon, color: item.fg, size: 26),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: _kDarkText,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      height: 1.2,
+                      color: _kMutedText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ==================================================================
+// BANNER CTA BAWAH
+// ==================================================================
+
+class _BottomBanner extends StatelessWidget {
+  final int lang;
+  final VoidCallback onTap;
+
+  const _BottomBanner({required this.lang, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings(lang);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.t('banner_title'),
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.white,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.t('banner_desc'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.white.withValues(alpha: 0.85),
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          _AppButton(
+            label: s.t('banner_btn'),
+            icon: Icons.center_focus_strong_rounded,
+            background: AppColors.white,
+            foreground: AppColors.primaryGreen,
+            height: 42,
+            fontSize: 13,
+            onTap: onTap,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArticleCard extends StatelessWidget {
+  final String title;
+  final String imageUrl;
+  final String category;
+  final String duration;
+
+  const _ArticleCard({
+    required this.title,
+    required this.imageUrl,
+    required this.category,
+    required this.duration,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(context, AppRouter.articles),
+      child: SizedBox(
+        width: 220,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return Container(color: AppColors.mint);
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            color: AppColors.mint,
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.image_not_supported_rounded,
+                              color: AppColors.primaryGreen,
+                              size: 36,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.center,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.6),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    bottom: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.white.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            category == 'Makanan' || category == 'Food'
+                                ? Icons.restaurant_rounded
+                                : Icons.home_rounded,
+                            size: 13,
+                            color: AppColors.primaryGreen,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$category • $duration',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: _kDarkText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 40, // Tinggi tetap agar seragam (2 baris max)
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  height: 1.3,
+                  color: _kDarkText,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// NOTIFICATION SHEET
+// ==================================================================
+
+class _NotificationSheet extends StatelessWidget {
+  final AppStrings s;
+
+  const _NotificationSheet({required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+      decoration: const BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -762,17 +2101,15 @@ class _NotificationSheet extends StatelessWidget {
           const SizedBox(height: 20),
           Row(
             children: [
-              Icon(
-                Icons.notifications_rounded,
-                color: Color(0xFF3F7040),
-              ),
-              SizedBox(width: 10),
+              const Icon(Icons.notifications_rounded,
+                  color: AppColors.primaryGreen),
+              const SizedBox(width: 10),
               Text(
-                'Notifikasi',
-                style: TextStyle(
+                s.t('notif_title'),
+                style: const TextStyle(
                   fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  fontWeight: FontWeight.w800,
+                  color: _kDarkText,
                 ),
               ),
             ],
@@ -780,32 +2117,33 @@ class _NotificationSheet extends StatelessWidget {
           const SizedBox(height: 20),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(18),
+              color: AppColors.mint,
+              borderRadius: BorderRadius.circular(22),
             ),
             child: Column(
               children: [
-                Icon(
+                const Icon(
                   Icons.notifications_none_rounded,
                   size: 42,
-                  color: Colors.green.shade600,
+                  color: AppColors.primaryGreen,
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'Belum ada notifikasi',
-                  style: TextStyle(
+                Text(
+                  s.t('notif_empty'),
+                  style: const TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
+                    color: _kDarkText,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'Notifikasi aktivitas Pilara akan muncul di sini.',
+                  s.t('notif_desc'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  style: const TextStyle(
+                    color: _kMutedText,
                     fontSize: 13,
                   ),
                 ),
@@ -815,340 +2153,5 @@ class _NotificationSheet extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-// ==================================================================
-// WASTE CATEGORY
-// ==================================================================
-
-class _WasteCategory extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final MaterialColor color;
-
-  const _WasteCategory({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 7,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 45,
-            height: 45,
-            decoration: BoxDecoration(
-              color: color[50],
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon,
-              color: color[700],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ==================================================================
-// ARTICLE CARD
-// ==================================================================
-
-class _ArticleCard extends StatelessWidget {
-  final Article article;
-
-  const _ArticleCard({
-    required this.article,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.pushNamed(
-          context,
-          AppRouter.articleDetail,
-          arguments: article,
-        );
-      },
-      child: Container(
-        width: 250,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 7,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // --------------------------------------------------
-            // FOTO HEADER ARTIKEL
-            // --------------------------------------------------
-
-            SizedBox(
-              height: 125,
-              width: double.infinity,
-              child: Image.network(
-                article.headerImage,
-                fit: BoxFit.cover,
-                errorBuilder: (
-                  context,
-                  error,
-                  stackTrace,
-                ) {
-                  return Container(
-                    color: Colors.green.shade50,
-                    child: Icon(
-                      article.icon,
-                      color: Colors.green.shade700,
-                      size: 42,
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // --------------------------------------------------
-            // JUDUL ARTIKEL
-            // --------------------------------------------------
-
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                14,
-                11,
-                14,
-                12,
-              ),
-              child: Text(
-                article.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  height: 1.25,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ==================================================================
-// ACTIVITY ITEM
-// ==================================================================
-
-class _ActivityItem extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String points;
-
-  const _ActivityItem({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.points,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 45,
-            height: 45,
-            decoration: BoxDecoration(
-              color: Colors.green[50],
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon,
-              color: Colors.green[700],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            points,
-            style: TextStyle(
-              color: Colors.green[700],
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ==================================================================
-// ICON HELPERS
-// ==================================================================
-
-IconData _getWasteIcon(String icon) {
-  switch (icon) {
-    case 'eco':
-      return Icons.eco;
-
-    case 'recycling':
-      return Icons.recycling;
-
-    case 'warning':
-      return Icons.warning_amber;
-
-    case 'delete':
-      return Icons.delete_outline;
-
-    default:
-      return Icons.delete_outline;
-  }
-}
-
-// ==================================================================
-// ACTIVITY ICON
-// ==================================================================
-
-IconData _getActivityIcon(String icon) {
-  switch (icon) {
-    case 'recycling':
-      return Icons.recycling;
-
-    case 'eco':
-      return Icons.eco;
-
-    default:
-      return Icons.history;
-  }
-}
-
-String _activityIconName(String wasteType) => switch (wasteType) {
-      'Organik' => 'eco',
-      'B3' => 'warning',
-      'Anorganik' => 'recycling',
-      _ => 'delete',
-    };
-
-class _DashboardMessage extends StatelessWidget {
-  const _DashboardMessage({
-    required this.message,
-    required this.actionLabel,
-    required this.onPressed,
-  });
-
-  final String message;
-  final String actionLabel;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          children: [
-            Text(message, textAlign: TextAlign.center),
-            TextButton(onPressed: onPressed, child: Text(actionLabel)),
-          ],
-        ),
-      );
-}
-
-// ==================================================================
-// WASTE COLOR
-// ==================================================================
-
-MaterialColor _getWasteColor(String color) {
-  switch (color) {
-    case 'green':
-      return Colors.green;
-
-    case 'blue':
-      return Colors.blue;
-
-    case 'orange':
-      return Colors.orange;
-
-    case 'grey':
-      return Colors.grey;
-
-    default:
-      return Colors.green;
   }
 }

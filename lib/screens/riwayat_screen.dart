@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../models/activity.dart';
 import '../services/pilara_api.dart';
 
 class RiwayatScreen extends StatefulWidget {
@@ -14,63 +13,44 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   DateTime _selectedMonth = DateTime.now();
   DateTime? _selectedDate;
   String _selectedFilter = 'Semua';
+  List<ActivityRecord> _activities = [];
+  ActivitySummary? _summary;
   bool _isLoading = true;
   String? _loadError;
-
-  List<Activity> _activities = [];
 
   @override
   void initState() {
     super.initState();
-    _loadActivities();
+    _loadMonth();
   }
 
-  Future<void> _loadActivities() async {
+  Future<void> _loadMonth() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
-      final result = await PilaraApi.instance.fetchActivities(
-        month: _selectedMonth,
-      );
+      final summary =
+          await PilaraApi.instance.activities(month: _selectedMonth);
       if (!mounted) return;
       setState(() {
-        _activities = result.activities.map(_toActivity).toList();
-        _loadError = null;
+        _summary = summary;
+        _activities = summary.activities;
         _isLoading = false;
       });
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
-        _loadError = error.message;
+        _loadError = error.toString();
         _isLoading = false;
       });
     }
   }
 
-  Activity _toActivity(ActivityRecord record) {
-    final date = record.occurredAt.toLocal();
-    return Activity(
-      date: date,
-      time:
-          '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
-      title: record.title,
-      subtitle: record.subtitle,
-      category: record.category,
-      wasteType: record.wasteType,
-      points: record.points,
-      icon: _iconForWasteType(record.wasteType),
-    );
-  }
-
-  IconData _iconForWasteType(String wasteType) => switch (wasteType) {
-        'Organik' => Icons.eco_rounded,
-        'B3' => Icons.warning_amber_rounded,
-        'Anorganik' => Icons.recycling_rounded,
-        _ => Icons.delete_sweep_rounded,
-      };
-
-  List<Activity> get _filteredActivities {
-    List<Activity> result = _activities.where((activity) {
-      final sameMonth = activity.date.year == _selectedMonth.year &&
-          activity.date.month == _selectedMonth.month;
+  List<ActivityRecord> get _filteredActivities {
+    final result = _activities.where((activity) {
+      final sameMonth = activity.occurredAt.year == _selectedMonth.year &&
+          activity.occurredAt.month == _selectedMonth.month;
 
       if (!sameMonth) return false;
 
@@ -80,23 +60,17 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     }).toList();
 
     result.sort((a, b) {
-      final dateCompare = b.date.compareTo(a.date);
-
-      if (dateCompare != 0) {
-        return dateCompare;
-      }
-
-      return b.time.compareTo(a.time);
+      return b.occurredAt.compareTo(a.occurredAt);
     });
 
     return result;
   }
 
-  List<Activity> _activitiesForDate(DateTime date) {
+  List<ActivityRecord> _activitiesForDate(DateTime date) {
     return _activities.where((activity) {
-      return activity.date.year == date.year &&
-          activity.date.month == date.month &&
-          activity.date.day == date.day;
+      return activity.occurredAt.year == date.year &&
+          activity.occurredAt.month == date.month &&
+          activity.occurredAt.day == date.day;
     }).toList();
   }
 
@@ -105,46 +79,14 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   }
 
   int get _totalPoints {
-    return _activities
-        .where(
-          (activity) =>
-              activity.date.year == _selectedMonth.year &&
-              activity.date.month == _selectedMonth.month,
-        )
-        .fold(0, (sum, activity) => sum + activity.points);
+    return _summary?.totalPoints ?? 0;
   }
 
-  int get _totalActivities {
-    return _activities
-        .where(
-          (activity) =>
-              activity.date.year == _selectedMonth.year &&
-              activity.date.month == _selectedMonth.month,
-        )
-        .length;
-  }
+  int get _totalActivities => _summary?.totalActivities ?? 0;
 
-  int get _sortedCount {
-    return _activities
-        .where(
-          (activity) =>
-              activity.date.year == _selectedMonth.year &&
-              activity.date.month == _selectedMonth.month &&
-              activity.category == 'Dipilah',
-        )
-        .length;
-  }
+  int get _sortedCount => _summary?.sortedCount ?? 0;
 
-  int get _depositedCount {
-    return _activities
-        .where(
-          (activity) =>
-              activity.date.year == _selectedMonth.year &&
-              activity.date.month == _selectedMonth.month &&
-              activity.category == 'Disetor',
-        )
-        .length;
-  }
+  int get _depositedCount => _summary?.depositedCount ?? 0;
 
   void _changeMonth(int offset) {
     setState(() {
@@ -153,10 +95,8 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
         _selectedMonth.month + offset,
       );
       _selectedDate = null;
-      _isLoading = true;
-      _loadError = null;
     });
-    _loadActivities();
+    _loadMonth();
   }
 
   String _monthName(int month) {
@@ -195,7 +135,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: const Color(0xFFF7F9F7),
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
@@ -210,15 +150,6 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             ),
             SliverToBoxAdapter(
               child: _buildCalendarSection(),
-            ),
-            SliverToBoxAdapter(
-              child: _buildAchievements(),
-            ),
-            SliverToBoxAdapter(
-              child: _buildChallenge(),
-            ),
-            SliverToBoxAdapter(
-              child: _buildRecommendation(),
             ),
             SliverToBoxAdapter(
               child: _buildFilter(),
@@ -249,7 +180,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                   style: TextStyle(
                     fontSize: 25,
                     fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: Colors.grey.shade900,
                   ),
                 ),
                 const SizedBox(height: 5),
@@ -257,7 +188,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                   'Pantau perjalananmu dalam memilah sampah',
                   style: TextStyle(
                     fontSize: 13,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: Colors.grey.shade600,
                   ),
                 ),
               ],
@@ -265,7 +196,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
           ),
           Container(
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(14),
               boxShadow: [
                 BoxShadow(
@@ -310,83 +241,110 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Total Poin Bulan Ini',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '$_totalPoints',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 32,
+                            height: 1,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        const Text(
+                          'poin',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Terus kumpulkan poinmu!',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.stars_rounded,
+                  color: Colors.white,
+                  size: 29,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Container(
-            width: 58,
-            height: 58,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(0.18),
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: const Icon(
-              Icons.stars_rounded,
-              color: Colors.white,
-              size: 32,
-            ),
-          ),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Total Poin Bulan Ini',
+                Icon(
+                  Icons.military_tech_rounded,
+                  color: Colors.white70,
+                  size: 15,
+                ),
+                SizedBox(width: 5),
+                Text(
+                  'LEVEL',
                   style: TextStyle(
                     color: Colors.white70,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '$_totalPoints Poin',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 27,
+                    fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 3),
-                const Text(
-                  'Terus kumpulkan poinmu!',
+                SizedBox(width: 6),
+                Text(
+                  'Belum tersedia',
                   style: TextStyle(
-                    color: Colors.white70,
+                    color: Colors.white,
                     fontSize: 11,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
-          ),
-          Column(
-            children: [
-              const Text(
-                'LEVEL',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Eco Hero',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -441,7 +399,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
         vertical: 14,
       ),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -471,7 +429,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             label,
             style: TextStyle(
               fontSize: 11,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: Colors.grey.shade600,
             ),
           ),
         ],
@@ -498,7 +456,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       margin: const EdgeInsets.fromLTRB(20, 18, 20, 0),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
@@ -513,7 +471,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
         children: [
           Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
                   'Kalender Aktivitas',
                   style: TextStyle(
@@ -547,7 +505,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                   '$_totalActivities aktivitas bulan ini',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: Colors.grey.shade600,
                   ),
                 ),
               ),
@@ -572,7 +530,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: Colors.grey.shade500,
                     ),
                   ),
                 ),
@@ -586,9 +544,9 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             itemCount: startingWeekday - 1 + daysInMonth,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
+              mainAxisExtent: 48,
               mainAxisSpacing: 8,
               crossAxisSpacing: 5,
-              mainAxisExtent: 52,
             ),
             itemBuilder: (context, index) {
               if (index < startingWeekday - 1) {
@@ -661,14 +619,15 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             },
           ),
           const SizedBox(height: 15),
-          Row(
+          Wrap(
+            spacing: 15,
+            runSpacing: 8,
             children: [
               _calendarLegend(
                 color: Colors.green.shade50,
                 icon: '😊',
                 label: 'Ada aktivitas',
               ),
-              const SizedBox(width: 15),
               _calendarLegend(
                 color: Colors.red.shade50,
                 icon: '•',
@@ -706,134 +665,10 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
           label,
           style: TextStyle(
             fontSize: 10,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            color: Colors.grey.shade600,
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildAchievements() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.workspace_premium_outlined, color: Colors.green),
-          SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Pencapaian akan tersedia setelah program setoran terverifikasi aktif.',
-              style: TextStyle(fontSize: 12, height: 1.4),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChallenge() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.orange.shade100,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: Colors.orange.shade100,
-              shape: BoxShape.circle,
-            ),
-            child: const Center(
-              child: Text(
-                '🔥',
-                style: TextStyle(fontSize: 24),
-              ),
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Poin Pilara',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Poin diberikan setelah setoran terverifikasi.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecommendation() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 15, 20, 0),
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.lightbulb_outline_rounded,
-            color: Colors.green.shade700,
-            size: 30,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Tips untukmu',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Kamu cukup aktif memilah sampah anorganik. '
-                  'Coba mulai memilah sampah organik juga!',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -869,20 +704,19 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                         _selectedFilter = filter;
                       });
                     },
-                    selectedColor:
-                        Theme.of(context).colorScheme.secondaryContainer,
-                    backgroundColor: Theme.of(context).colorScheme.surface,
+                    selectedColor: Colors.green.shade100,
+                    backgroundColor: Colors.white,
                     labelStyle: TextStyle(
                       color: selected
-                          ? Theme.of(context).colorScheme.onSecondaryContainer
-                          : Theme.of(context).colorScheme.onSurface,
+                          ? Colors.green.shade800
+                          : Colors.grey.shade700,
                       fontWeight:
                           selected ? FontWeight.bold : FontWeight.normal,
                     ),
                     side: BorderSide(
                       color: selected
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.outlineVariant,
+                          ? Colors.green.shade300
+                          : Colors.grey.shade200,
                     ),
                   ),
                 );
@@ -897,7 +731,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   Widget _buildActivitySection() {
     if (_isLoading) {
       return const Padding(
-        padding: EdgeInsets.all(28),
+        padding: EdgeInsets.all(24),
         child: Center(child: CircularProgressIndicator()),
       );
     }
@@ -906,22 +740,12 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            Text(_loadError!, textAlign: TextAlign.center),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  _isLoading = true;
-                  _loadError = null;
-                });
-                _loadActivities();
-              },
-              child: const Text('Coba lagi'),
-            ),
+            Text('Gagal memuat aktivitas: $_loadError'),
+            TextButton(onPressed: _loadMonth, child: const Text('Coba lagi')),
           ],
         ),
       );
     }
-
     final activities = _filteredActivities;
 
     if (activities.isEmpty) {
@@ -930,7 +754,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
         child: Container(
           padding: const EdgeInsets.all(25),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Center(
@@ -939,13 +763,13 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 Icon(
                   Icons.inbox_outlined,
                   size: 45,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: Colors.grey.shade400,
                 ),
                 const SizedBox(height: 10),
                 Text(
                   'Belum ada aktivitas',
                   style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: Colors.grey.shade600,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -964,7 +788,23 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     );
   }
 
-  Widget _activityTile(Activity activity) {
+  IconData _activityIcon(ActivityRecord activity) {
+    if (activity.category == 'Disetor') return Icons.recycling_rounded;
+    return switch (activity.wasteType.toLowerCase()) {
+      'organik' => Icons.eco_rounded,
+      'b3' => Icons.warning_amber_rounded,
+      'anorganik' => Icons.recycling_rounded,
+      _ => Icons.delete_outline_rounded,
+    };
+  }
+
+  String _activityTime(ActivityRecord activity) {
+    final date = activity.occurredAt;
+    return '${date.hour.toString().padLeft(2, '0')}:'
+        '${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  Widget _activityTile(ActivityRecord activity) {
     return GestureDetector(
       onTap: () {
         _showActivityDetail(activity);
@@ -973,7 +813,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
@@ -993,7 +833,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
-                activity.icon,
+                _activityIcon(activity),
                 color: Colors.green.shade700,
                 size: 24,
               ),
@@ -1015,15 +855,17 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                     activity.subtitle,
                     style: TextStyle(
                       fontSize: 11,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: Colors.grey.shade600,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${activity.date.day} ${_monthName(activity.date.month)} • ${activity.time}',
+                    '${activity.occurredAt.day} '
+                    '${_monthName(activity.occurredAt.month)} • '
+                    '${_activityTime(activity)}',
                     style: TextStyle(
                       fontSize: 10,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: Colors.grey.shade500,
                     ),
                   ),
                 ],
@@ -1033,7 +875,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '+${activity.points}',
+                  activity.points == 0 ? '0 poin' : '+${activity.points}',
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -1076,7 +918,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: Colors.white,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -1096,7 +938,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.outlineVariant,
+                      color: Colors.grey.shade300,
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
@@ -1116,7 +958,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                       : '${activities.length} aktivitas',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: Colors.grey.shade600,
                   ),
                 ),
                 const SizedBox(height: 15),
@@ -1130,7 +972,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: Colors.grey.shade600,
                           height: 1.5,
                         ),
                       ),
@@ -1146,18 +988,18 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     );
   }
 
-  Widget _detailActivityTile(Activity activity) {
+  Widget _detailActivityTile(ActivityRecord activity) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        color: Colors.grey.shade50,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Row(
         children: [
           Icon(
-            activity.icon,
+            _activityIcon(activity),
             color: Colors.green,
           ),
           const SizedBox(width: 12),
@@ -1174,17 +1016,17 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${activity.time} • ${activity.subtitle}',
+                  '${_activityTime(activity)} • ${activity.subtitle}',
                   style: TextStyle(
                     fontSize: 10,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: Colors.grey.shade600,
                   ),
                 ),
               ],
             ),
           ),
           Text(
-            '+${activity.points}',
+            activity.points == 0 ? '0 poin' : '+${activity.points}',
             style: const TextStyle(
               color: Colors.orange,
               fontWeight: FontWeight.bold,
@@ -1195,10 +1037,10 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     );
   }
 
-  void _showActivityDetail(Activity activity) {
+  void _showActivityDetail(ActivityRecord activity) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(25),
@@ -1217,7 +1059,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.outlineVariant,
+                      color: Colors.grey.shade300,
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
@@ -1233,7 +1075,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                         borderRadius: BorderRadius.circular(15),
                       ),
                       child: Icon(
-                        activity.icon,
+                        _activityIcon(activity),
                         color: Colors.green.shade700,
                         size: 28,
                       ),
@@ -1255,9 +1097,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                             activity.category,
                             style: TextStyle(
                               fontSize: 12,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                              color: Colors.grey.shade600,
                             ),
                           ),
                         ],
@@ -1277,12 +1117,14 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 _detailRow(
                   Icons.calendar_today_outlined,
                   'Tanggal',
-                  '${activity.date.day} ${_monthName(activity.date.month)} ${activity.date.year}',
+                  '${activity.occurredAt.day} '
+                      '${_monthName(activity.occurredAt.month)} '
+                      '${activity.occurredAt.year}',
                 ),
                 _detailRow(
                   Icons.access_time_rounded,
                   'Waktu',
-                  activity.time,
+                  _activityTime(activity),
                 ),
                 _detailRow(
                   Icons.delete_outline_rounded,
@@ -1324,7 +1166,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
               title,
               style: TextStyle(
                 fontSize: 11,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: Colors.grey.shade600,
               ),
             ),
           ),
@@ -1345,7 +1187,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   void _showNotification() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(25),

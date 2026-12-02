@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:tflite_flutter/tflite_flutter.dart';
 
-import '../services/deteksi_sampah_service.dart';
 import '../services/pilara_api.dart';
 
 class CameraScreen extends StatefulWidget {
@@ -17,25 +17,45 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen> {
   CameraController? _cameraController;
-  final _detectionService = DeteksiSampahService();
+  Interpreter? _interpreter;
+
+  List<String> _labels = [];
 
   bool _isInitializing = true;
   bool _isProcessing = false;
 
   String? _imagePath;
   String? _prediction;
-  String? _objectName;
-  String? _processingMethod;
+  double? _confidence;
+
+  // Urutan class model
+  // 0 = anorganik
+  // 1 = b3
+  // 2 = lainnya
+  // 3 = organik
+  final List<String> _fallbackLabels = [
+    'anorganik',
+    'b3',
+    'lainnya',
+    'organik',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _initializeCamera();
+    _initializeCameraAndModel();
   }
 
-  Future<void> _initializeCamera() async {
-    CameraController? controller;
+  // =============================================================
+  // INITIALIZE CAMERA + MODEL
+  // =============================================================
+
+  Future<void> _initializeCameraAndModel() async {
     try {
+      // =========================================================
+      // LOAD CAMERA
+      // =========================================================
+
       final cameras = await availableCameras();
 
       if (cameras.isEmpty) {
@@ -43,30 +63,65 @@ class _CameraScreenState extends State<CameraScreen> {
       }
 
       final camera = cameras.firstWhere(
-        (camera) =>
-            camera.lensDirection == CameraLensDirection.back,
+        (camera) => camera.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,
       );
 
-      final cameraController = CameraController(
+      final controller = CameraController(
         camera,
         ResolutionPreset.medium,
         enableAudio: false,
       );
-      controller = cameraController;
-      await cameraController.initialize();
+
+      await controller.initialize();
+
+      // =========================================================
+      // LOAD MODEL TFLITE
+      // =========================================================
+
+      final interpreter = await Interpreter.fromAsset(
+        'assets/models/model.tflite',
+      );
+
+      // =========================================================
+      // LOAD LABELS
+      // =========================================================
+
+      List<String> labels;
+
+      try {
+        final labelsText = await rootBundle.loadString(
+          'assets/models/labels.txt',
+        );
+
+        labels = labelsText
+            .split('\n')
+            .map((label) => label.trim())
+            .where((label) => label.isNotEmpty)
+            .toList();
+      } catch (_) {
+        labels = _fallbackLabels;
+      }
+
+      // Kalau jumlah label tidak sesuai model,
+      // gunakan fallback.
+      if (labels.length != 4) {
+        labels = _fallbackLabels;
+      }
 
       if (!mounted) {
-        await cameraController.dispose();
+        controller.dispose();
+        interpreter.close();
         return;
       }
 
       setState(() {
-        _cameraController = cameraController;
+        _cameraController = controller;
+        _interpreter = interpreter;
+        _labels = labels;
         _isInitializing = false;
       });
-    } on Exception catch (error) {
-      await controller?.dispose();
+    } catch (e) {
       if (!mounted) return;
 
       setState(() {
@@ -75,7 +130,9 @@ class _CameraScreenState extends State<CameraScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal menyiapkan kamera: $error'),
+          content: Text(
+            'Gagal menyiapkan kamera: $e',
+          ),
         ),
       );
     }
@@ -106,8 +163,7 @@ class _CameraScreenState extends State<CameraScreen> {
       setState(() {
         _imagePath = photo.path;
         _prediction = null;
-        _objectName = null;
-        _processingMethod = null;
+        _confidence = null;
       });
 
       await _classifyImage(photo.path);
@@ -128,39 +184,144 @@ class _CameraScreenState extends State<CameraScreen> {
     }
   }
 
+  // =============================================================
+  // CLASSIFICATION
+  // =============================================================
+
   Future<void> _classifyImage(String path) async {
+    final interpreter = _interpreter;
+
+    if (interpreter == null) {
+      if (!mounted) return;
+
+      setState(() {
+        _isProcessing = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Model belum berhasil dimuat.',
+          ),
+        ),
+      );
+
+      return;
+    }
+
     try {
-      final imageBytes = _prepareImageForGemini(
-        await File(path).readAsBytes(),
+      // =========================================================
+      // READ IMAGE
+      // =========================================================
+
+      final Uint8List imageBytes = await File(path).readAsBytes();
+
+      final img.Image? decodedImage = img.decodeImage(imageBytes);
+
+      if (decodedImage == null) {
+        throw Exception(
+          'Foto tidak dapat diproses.',
+        );
+      }
+
+      // =========================================================
+      // RESIZE IMAGE
+      // Model menggunakan input [1, 224, 224, 3]
+      // =========================================================
+
+      final img.Image resizedImage = img.copyResize(
+        decodedImage,
+        width: 224,
+        height: 224,
       );
-      final result = await _detectionService.detectWaste(
-        imageBytes: imageBytes,
-        mimeType: 'image/jpeg',
+
+      // =========================================================
+      // CONVERT IMAGE TO MODEL INPUT
+      // =========================================================
+
+      final input = List.generate(
+        1,
+        (_) => List.generate(
+          224,
+          (y) => List.generate(
+            224,
+            (x) {
+              final pixel = resizedImage.getPixel(
+                x,
+                y,
+              );
+
+              return [
+                (pixel.r - 127.5) / 127.5,
+                (pixel.g - 127.5) / 127.5,
+                (pixel.b - 127.5) / 127.5,
+              ];
+            },
+          ),
+        ),
       );
+
+      // =========================================================
+      // MODEL OUTPUT
+      // =========================================================
+
+      final output = [
+        List<double>.filled(
+          4,
+          0,
+        ),
+      ];
+
+      interpreter.run(
+        input,
+        output,
+      );
+
+      final scores = output[0];
+
+      // =========================================================
+      // CARI SCORE TERBESAR
+      // =========================================================
+
+      int bestIndex = 0;
+      double bestScore = scores[0];
+
+      for (int i = 1; i < scores.length; i++) {
+        if (scores[i] > bestScore) {
+          bestScore = scores[i];
+          bestIndex = i;
+        }
+      }
+
+      // Pastikan index aman
+      if (bestIndex >= _labels.length) {
+        throw Exception(
+          'Label tidak sesuai dengan output model.',
+        );
+      }
+
+      final label = _formatLabel(_labels[bestIndex]);
 
       if (!mounted) return;
 
       setState(() {
-        _prediction = result.category;
-        _objectName = result.objectName;
-        _processingMethod = result.processingMethod;
+        _prediction = label;
+        _confidence = bestScore;
         _isProcessing = false;
       });
+
       try {
         await PilaraApi.instance.recordClassification(
-          wasteType: result.category,
+          wasteType: label,
         );
-      } on ApiException catch (error) {
+      } catch (error) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'Klasifikasi berhasil, tetapi riwayat gagal disimpan: ${error.message}',
-            ),
-          ),
+              content: Text('Hasil dikenali, tetapi gagal disimpan: $error')),
         );
       }
-    } on Exception catch (error) {
+    } catch (e) {
       if (!mounted) return;
 
       setState(() {
@@ -169,30 +330,35 @@ class _CameraScreenState extends State<CameraScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal mengenali sampah: $error'),
+          content: Text(
+            'Gagal mengenali sampah: $e',
+          ),
         ),
       );
     }
   }
 
-  Uint8List _prepareImageForGemini(Uint8List imageBytes) {
-    final decodedImage = img.decodeImage(imageBytes);
-    if (decodedImage == null) {
-      throw const FormatException('Foto tidak dapat diproses.');
+  // =============================================================
+  // FORMAT LABEL
+  // =============================================================
+
+  String _formatLabel(String label) {
+    switch (label.toLowerCase()) {
+      case 'b3':
+        return 'B3';
+
+      case 'anorganik':
+        return 'Anorganik';
+
+      case 'organik':
+        return 'Organik';
+
+      case 'lainnya':
+        return 'Lainnya';
+
+      default:
+        return label;
     }
-
-    final longestSide = decodedImage.width > decodedImage.height
-        ? decodedImage.width
-        : decodedImage.height;
-    final resizedImage = longestSide > 1024
-        ? img.copyResize(
-            decodedImage,
-            width: (decodedImage.width * 1024 / longestSide).round(),
-            height: (decodedImage.height * 1024 / longestSide).round(),
-          )
-        : decodedImage;
-
-    return Uint8List.fromList(img.encodeJpg(resizedImage, quality: 80));
   }
 
   // =============================================================
@@ -203,8 +369,7 @@ class _CameraScreenState extends State<CameraScreen> {
     setState(() {
       _imagePath = null;
       _prediction = null;
-      _objectName = null;
-      _processingMethod = null;
+      _confidence = null;
     });
   }
 
@@ -215,6 +380,7 @@ class _CameraScreenState extends State<CameraScreen> {
   @override
   void dispose() {
     _cameraController?.dispose();
+    _interpreter?.close();
 
     super.dispose();
   }
@@ -317,9 +483,7 @@ class _CameraScreenState extends State<CameraScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(width: 15),
-
                 const Expanded(
                   child: Text(
                     'Identifikasi Sampah',
@@ -476,8 +640,7 @@ class _CameraScreenState extends State<CameraScreen> {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed:
-            _isProcessing ? null : _retakePicture,
+        onPressed: _isProcessing ? null : _retakePicture,
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.white,
           foregroundColor: const Color(0xFF3F7040),
@@ -507,6 +670,11 @@ class _CameraScreenState extends State<CameraScreen> {
   // =============================================================
 
   Widget _buildResultCard() {
+    final confidence = ((_confidence ?? 0) * 100).clamp(
+      0,
+      100,
+    );
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -537,13 +705,10 @@ class _CameraScreenState extends State<CameraScreen> {
               size: 30,
             ),
           ),
-
           const SizedBox(width: 15),
-
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Hasil Identifikasi',
@@ -552,39 +717,24 @@ class _CameraScreenState extends State<CameraScreen> {
                     fontSize: 13,
                   ),
                 ),
-
                 const SizedBox(height: 3),
-
                 Text(
-                  _objectName ?? '-',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  _prediction ?? '-',
                   style: const TextStyle(
-                    fontSize: 18,
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF263329),
                   ),
                 ),
-
                 const SizedBox(height: 3),
-
                 Text(
-                  'Kategori: ${_prediction ?? '-'}',
+                  'Keyakinan '
+                  '${confidence.toStringAsFixed(1)}%',
                   style: const TextStyle(
                     color: Color(0xFF3F7040),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (_processingMethod case final method?)
-                  Text(
-                    method,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.grey.shade700,
-                      fontSize: 12,
-                    ),
-                  ),
               ],
             ),
           ),
@@ -609,9 +759,7 @@ class _CameraScreenState extends State<CameraScreen> {
               color: Colors.white,
               size: 70,
             ),
-
             const SizedBox(height: 20),
-
             const Text(
               'Kamera tidak dapat digunakan.',
               textAlign: TextAlign.center,
@@ -621,9 +769,7 @@ class _CameraScreenState extends State<CameraScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-
             const SizedBox(height: 10),
-
             const Text(
               'Pastikan izin kamera sudah diberikan.',
               textAlign: TextAlign.center,
@@ -631,16 +777,14 @@ class _CameraScreenState extends State<CameraScreen> {
                 color: Colors.white70,
               ),
             ),
-
             const SizedBox(height: 25),
-
             ElevatedButton(
               onPressed: () {
                 setState(() {
                   _isInitializing = true;
                 });
 
-                _initializeCamera();
+                _initializeCameraAndModel();
               },
               child: const Text(
                 'Coba Lagi',

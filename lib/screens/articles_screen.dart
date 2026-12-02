@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/dummy_articles.dart';
 import '../routers/app_router.dart';
-import '../services/article_catalog.dart';
+import '../services/pilara_api.dart';
 
 class ArticlesScreen extends StatefulWidget {
   const ArticlesScreen({super.key});
@@ -12,44 +12,66 @@ class ArticlesScreen extends StatefulWidget {
 }
 
 class _ArticlesScreenState extends State<ArticlesScreen> {
-  late Future<List<Article>> _articles;
+  late Future<List<Article>> _articlesFuture;
 
   @override
   void initState() {
     super.initState();
-    _articles = _loadArticles();
+    _articlesFuture = _loadArticles();
   }
 
   Future<List<Article>> _loadArticles() async {
-    return loadArticleCatalog();
+    final metadata = await PilaraApi.instance.articles();
+    final fullContent = {
+      for (final article in dummyArticles) article.id: article
+    };
+    return metadata.map((item) {
+      final content = fullContent[item.id];
+      return Article(
+        id: item.id,
+        title: item.title,
+        description: item.description,
+        category: item.category,
+        readTime: item.readTime,
+        author: item.author,
+        updatedDate: item.updatedDate,
+        headerImage: item.headerImage,
+        icon: content?.icon ?? Icons.article_outlined,
+        introduction: content?.introduction ?? item.description,
+        sections: content?.sections ?? const [],
+        importantPoints: content?.importantPoints ?? const [],
+        sourceName: content?.sourceName ?? item.author,
+        sourceUrl: content?.sourceUrl ?? '',
+      );
+    }).toList();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Colors.green[50],
 
       // ============================================================
       // APP BAR
       // ============================================================
 
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: Colors.green[50],
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: Icon(
+          icon: const Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: Colors.black87,
           ),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
-        title: Text(
+        title: const Text(
           'Artikel Pilara',
           style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
+            color: Colors.black87,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -62,46 +84,33 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
       // ============================================================
 
       body: FutureBuilder<List<Article>>(
-        future: _articles,
+        future: _articlesFuture,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      snapshot.error.toString(),
-                      textAlign: TextAlign.center,
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _articles = _loadArticles();
-                        });
-                      },
-                      child: const Text('Coba lagi'),
-                    ),
-                  ],
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Gagal memuat artikel: ${snapshot.error}'),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _articlesFuture = _loadArticles()),
+                    child: const Text('Coba lagi'),
+                  ),
+                ],
               ),
             );
           }
-          final articles = snapshot.data;
-          if (articles == null) {
+          if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (articles.isEmpty) {
-            return const Center(child: Text('Belum ada artikel.'));
-          }
+          final articles = snapshot.data!;
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 30),
             itemCount: articles.length,
             separatorBuilder: (_, __) => const SizedBox(height: 16),
-            itemBuilder: (context, index) => _ArticleListCard(
-              article: articles[index],
-            ),
+            itemBuilder: (context, index) =>
+                _ArticleListCard(article: articles[index]),
           );
         },
       ),
@@ -133,7 +142,7 @@ class _ArticleListCard extends StatelessWidget {
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(20),
           boxShadow: const [
             BoxShadow(
@@ -233,8 +242,8 @@ class _ArticleListCard extends StatelessWidget {
                     article.description,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    style: const TextStyle(
+                      color: Colors.grey,
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -251,15 +260,14 @@ class _ArticleListCard extends StatelessWidget {
                       Icon(
                         Icons.calendar_today_outlined,
                         size: 14,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        color: Colors.grey.shade600,
                       ),
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
                           article.updatedDate,
                           style: TextStyle(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Colors.grey.shade600,
                             fontSize: 12,
                           ),
                         ),
@@ -267,13 +275,13 @@ class _ArticleListCard extends StatelessWidget {
                       Icon(
                         Icons.access_time_rounded,
                         size: 15,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        color: Colors.grey.shade600,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         article.readTime,
                         style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: Colors.grey.shade600,
                           fontSize: 12,
                         ),
                       ),

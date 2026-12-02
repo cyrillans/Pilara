@@ -16,6 +16,7 @@ class ArticleDetailScreen extends StatelessWidget {
   // ============================================================
 
   Future<void> _openSource() async {
+    if (article.sourceUrl.isEmpty) return;
     final Uri url = Uri.parse(article.sourceUrl);
 
     if (await canLaunchUrl(url)) {
@@ -29,29 +30,29 @@ class ArticleDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Colors.white,
 
       // ============================================================
       // APP BAR
       // ============================================================
 
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        backgroundColor: Colors.white,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: Icon(
+          icon: const Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: Colors.black87,
           ),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
-        title: Text(
+        title: const Text(
           'Detail Artikel',
           style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
+            color: Colors.black87,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -161,10 +162,10 @@ class ArticleDetailScreen extends StatelessWidget {
                     decoration: BoxDecoration(
                       border: Border(
                         top: BorderSide(
-                          color: Theme.of(context).colorScheme.outlineVariant,
+                          color: Colors.grey.shade200,
                         ),
                         bottom: BorderSide(
-                          color: Theme.of(context).colorScheme.outlineVariant,
+                          color: Colors.grey.shade200,
                         ),
                       ),
                     ),
@@ -180,9 +181,7 @@ class ArticleDetailScreen extends StatelessWidget {
                               Icon(
                                 Icons.person_outline_rounded,
                                 size: 18,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                color: Colors.grey.shade600,
                               ),
                               const SizedBox(width: 6),
                               Expanded(
@@ -191,9 +190,7 @@ class ArticleDetailScreen extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                                    color: Colors.grey.shade700,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -211,17 +208,13 @@ class ArticleDetailScreen extends StatelessWidget {
                             Icon(
                               Icons.calendar_today_outlined,
                               size: 15,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                              color: Colors.grey.shade600,
                             ),
                             const SizedBox(width: 5),
                             Text(
                               article.updatedDate,
                               style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
+                                color: Colors.grey.shade700,
                                 fontSize: 12,
                               ),
                             ),
@@ -264,10 +257,10 @@ class ArticleDetailScreen extends StatelessWidget {
 
                   Text(
                     article.introduction,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 16,
                       height: 1.7,
-                      color: Theme.of(context).colorScheme.onSurface,
+                      color: Colors.black87,
                     ),
                   ),
 
@@ -349,112 +342,112 @@ class ArticleDetailScreen extends StatelessWidget {
                     ),
                   ],
 
-                  const SizedBox(height: 28),
+                  if (article.sourceUrl.isNotEmpty) ...[
+                    const SizedBox(height: 28),
 
-                  // ==================================================
-                  // SOURCE
-                  // ==================================================
+                    // ==================================================
+                    // SOURCE
+                    // ==================================================
 
-                  const Text(
-                    'Sumber',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outlineVariant,
+                    const Text(
+                      'Sumber',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade50,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.language_rounded,
-                                color: Colors.green.shade700,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Sumber artikel',
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    article.sourceName,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+
+                    const SizedBox(height: 12),
+
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: Colors.grey.shade200,
                         ),
-
-                        const SizedBox(height: 14),
-
-                        // ------------------------------------------------
-                        // SOURCE BUTTON
-                        // ------------------------------------------------
-
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: _openSource,
-                            icon: const Icon(
-                              Icons.open_in_new_rounded,
-                              size: 17,
-                            ),
-                            label: const Text(
-                              'Buka sumber artikel',
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.green.shade700,
-                              side: BorderSide(
-                                color: Colors.green.shade300,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: Colors.green.shade50,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(
+                                  Icons.language_rounded,
+                                  color: Colors.green.shade700,
+                                ),
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Sumber artikel',
+                                      style: TextStyle(
+                                        color: Colors.grey,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      article.sourceName,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12,
+                            ],
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          // ------------------------------------------------
+                          // SOURCE BUTTON
+                          // ------------------------------------------------
+
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _openSource,
+                              icon: const Icon(
+                                Icons.open_in_new_rounded,
+                                size: 17,
+                              ),
+                              label: const Text(
+                                'Buka sumber artikel',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.green.shade700,
+                                side: BorderSide(
+                                  color: Colors.green.shade300,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
 
                   const SizedBox(height: 25),
 
@@ -517,10 +510,10 @@ class _ArticleSectionWidget extends StatelessWidget {
 
           Text(
             section.content,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 15,
               height: 1.7,
-              color: Theme.of(context).colorScheme.onSurface,
+              color: Colors.black87,
             ),
           ),
         ],

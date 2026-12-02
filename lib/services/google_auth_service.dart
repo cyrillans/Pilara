@@ -9,12 +9,23 @@ class GoogleAuthService {
   static Future<void>? _googleSignInInitialization;
 
   Future<String> signInAndGetFirebaseIdToken() async {
+    if (Firebase.apps.isEmpty) {
+      throw const GoogleAuthFlowException(
+        'Firebase belum dikonfigurasi untuk aplikasi ini.',
+      );
+    }
     final existingUser = FirebaseAuth.instance.currentUser;
     if (existingUser != null) {
-      final existingToken = await existingUser.getIdToken(true);
-      if (existingToken != null && existingToken.isNotEmpty) {
-        return existingToken;
+      final isGoogleUser = existingUser.providerData.any(
+        (provider) => provider.providerId == GoogleAuthProvider.PROVIDER_ID,
+      );
+      if (isGoogleUser) {
+        final existingToken = await existingUser.getIdToken(true);
+        if (existingToken != null && existingToken.isNotEmpty) {
+          return existingToken;
+        }
       }
+      await FirebaseAuth.instance.signOut();
     }
 
     await _ensureGoogleSignInInitialized();

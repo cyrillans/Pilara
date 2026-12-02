@@ -23,6 +23,7 @@ class DeteksiSampahService {
   Future<WasteDetectionResult> detectWaste({
     required Uint8List imageBytes,
     required String mimeType,
+    bool respondInEnglish = false,
   }) async {
     await PilalaFirebase.initialize();
     PilalaFirebase.requireReady();
@@ -39,7 +40,7 @@ class DeteksiSampahService {
         'mengategorikan plastik atau kemasan biasa sebagai B3. Jika gambar '
         'kurang jelas, pilih kategori paling mungkin dan sebutkan '
         'ketidakpastian secara singkat. Berikan cara pengolahan yang aman dan '
-        'praktis.',
+        'praktis. ${respondInEnglish ? 'Respond in English.' : 'Jawab dalam bahasa Indonesia.'}',
       ),
       generationConfig: GenerationConfig(
         responseMimeType: 'application/json',

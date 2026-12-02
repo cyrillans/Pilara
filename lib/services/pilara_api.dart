@@ -1,229 +1,398 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
-const _apiBaseUrl = String.fromEnvironment(
-  'PILARA_API_URL',
-  defaultValue: 'http://127.0.0.1:8080',
-);
+import '../models/pilah_location.dart';
+
+abstract interface class TokenStore {
+  Future<String?> read();
+  Future<void> write(String token);
+  Future<void> delete();
+}
+
+class _SecureTokenStore implements TokenStore {
+  const _SecureTokenStore();
+
+  static const _storage = FlutterSecureStorage();
+  static const _tokenKey = 'pilara_token';
+
+  @override
+  Future<String?> read() => _storage.read(key: _tokenKey);
+
+  @override
+  Future<void> write(String token) =>
+      _storage.write(key: _tokenKey, value: token);
+
+  @override
+  Future<void> delete() => _storage.delete(key: _tokenKey);
+}
+
+String _resolveBaseUrl(String? baseUrl) {
+  final configuredUrl = baseUrl ??
+      const String.fromEnvironment(
+        'PILARA_API_URL',
+        defaultValue: '',
+      );
+  final resolvedUrl = configuredUrl.isNotEmpty
+      ? configuredUrl
+      : !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? 'http://10.0.2.2:8080'
+          : 'http://127.0.0.1:8080';
+
+  if (kReleaseMode && configuredUrl.isEmpty) {
+    throw StateError(
+      'Set PILARA_API_URL to the deployed HTTPS backend URL for release builds.',
+    );
+  }
+
+  final uri = Uri.tryParse(resolvedUrl);
+  if (uri == null ||
+      uri.host.isEmpty ||
+      !{'http', 'https'}.contains(uri.scheme)) {
+    throw ArgumentError.value(
+      resolvedUrl,
+      'PILARA_API_URL',
+      'Must be an absolute HTTP or HTTPS URL.',
+    );
+  }
+  if (kReleaseMode && uri.scheme != 'https') {
+    throw ArgumentError.value(
+      resolvedUrl,
+      'PILARA_API_URL',
+      'Release builds require an HTTPS API URL.',
+    );
+  }
+  return resolvedUrl.replaceFirst(RegExp(r'/$'), '');
+}
 
 class PilaraApi {
-  PilaraApi._();
+  PilaraApi({
+    http.Client? client,
+    TokenStore? tokenStore,
+    String? baseUrl,
+  })  : _client = client ?? http.Client(),
+        _tokenStore = tokenStore ?? const _SecureTokenStore(),
+        _baseUrl = _resolveBaseUrl(baseUrl);
 
-  static final PilaraApi instance = PilaraApi._();
+  static final instance = PilaraApi();
 
-  static const _tokenKey = 'pilara_access_token';
-  static const _storage = FlutterSecureStorage();
-  final http.Client _client = http.Client();
-
-  Future<AppUser?> currentUser() async {
-    final token = await _storage.read(key: _tokenKey);
-    if (token == null) return null;
-    try {
-      final response = await _send('GET', '/api/auth/me', token: token);
-      return AppUser.fromJson(response['user'] as Map<String, dynamic>);
-    } on ApiException catch (error) {
-      if (error.statusCode == 401) {
-        await clearSession();
-        return null;
-      }
-      rethrow;
-    }
-  }
-
-  Future<AppUser> updateProfile({
-    required String name,
-    required String bio,
-  }) async {
-    final token = await _requiredToken();
-    final response = await _send(
-      'PATCH',
-      '/api/auth/me',
-      token: token,
-      body: {'name': name, 'bio': bio},
-    );
-    return AppUser.fromJson(response['user'] as Map<String, dynamic>);
-  }
-
-  Future<AppUser> login({
-    required String email,
-    required String password,
-  }) async {
-    final response = await _send(
-      'POST',
-      '/api/auth/login',
-      body: {'email': email, 'password': password},
-    );
-    return _saveSession(response);
-  }
-
-  Future<AppUser> loginWithGoogle({required String firebaseIdToken}) async {
-    final response = await _send(
-      'POST',
-      '/api/auth/google',
-      body: {'idToken': firebaseIdToken},
-    );
-    return _saveSession(response);
-  }
+  final http.Client _client;
+  final TokenStore _tokenStore;
+  final String _baseUrl;
 
   Future<AppUser> register({
     required String name,
     required String email,
     required String password,
   }) async {
-    final response = await _send(
+    final response = await _request(
       'POST',
       '/api/auth/register',
       body: {'name': name, 'email': email, 'password': password},
+      authenticated: false,
     );
-    return _saveSession(response);
+    return _saveAuthResponse(response);
   }
 
-  Future<void> clearSession() => _storage.delete(key: _tokenKey);
+  Future<AppUser> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/api/auth/login',
+      body: {'email': email, 'password': password},
+      authenticated: false,
+    );
+    return _saveAuthResponse(response);
+  }
 
-  Future<List<ArticleSummary>> fetchArticles() async {
-    final response = await _send('GET', '/api/articles');
-    final values = response['articles'] as List<dynamic>;
-    return values
-        .map((item) => ArticleSummary.fromJson(item as Map<String, dynamic>))
+  Future<AppUser> loginWithGoogle({required String firebaseIdToken}) async {
+    final response = await _request(
+      'POST',
+      '/api/auth/google',
+      body: {'idToken': firebaseIdToken},
+      authenticated: false,
+    );
+    return _saveAuthResponse(response);
+  }
+
+  Future<AppUser?> restoreSession() async {
+    if (await _tokenStore.read() == null) return null;
+    final response = await _request('GET', '/api/auth/me');
+    return AppUser.fromJson(_object(response['user'], 'user'));
+  }
+
+  Future<AppUser> currentUser() async {
+    final response = await _request('GET', '/api/auth/me');
+    return AppUser.fromJson(_object(response['user'], 'user'));
+  }
+
+  Future<AppUser> updateProfile({
+    required String name,
+    required String bio,
+  }) async {
+    final response = await _request(
+      'PATCH',
+      '/api/auth/me',
+      body: {'name': name, 'bio': bio},
+    );
+    return AppUser.fromJson(_object(response['user'], 'user'));
+  }
+
+  Future<AppUser> updateAvatar({
+    required List<int> imageBytes,
+    required String contentType,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/api/me/avatar',
+      body: {
+        'imageBase64': base64Encode(imageBytes),
+        'contentType': contentType,
+      },
+    );
+    return AppUser.fromJson(_object(response['user'], 'user'));
+  }
+
+  Future<void> logout() => _tokenStore.delete();
+
+  Future<List<PilahLocation>> wastePoints() async {
+    final response = await _request(
+      'GET',
+      '/api/waste-points',
+      authenticated: false,
+    );
+    final records = _list(response['wastePoints'], 'wastePoints');
+    return records
+        .map((item) => PilahLocation.fromJson(_object(item, 'wastePoint')))
         .toList();
   }
 
-  Future<List<WastePoint>> fetchWastePoints() async {
-    final response = await _send('GET', '/api/waste-points');
-    final values = response['wastePoints'] as List<dynamic>;
-    return values
-        .map((item) => WastePoint.fromJson(item as Map<String, dynamic>))
+  Future<List<ArticleMetadata>> articles() async {
+    final response = await _request(
+      'GET',
+      '/api/articles',
+      authenticated: false,
+    );
+    final records = _list(response['articles'], 'articles');
+    return records
+        .map((item) => ArticleMetadata.fromJson(_object(item, 'article')))
         .toList();
   }
 
-  Future<ActivitySummary> fetchActivities({DateTime? month}) async {
-    final token = await _requiredToken();
-    final path = month == null
-        ? '/api/me/activities'
-        : Uri(
-            path: '/api/me/activities',
-            queryParameters: {
-              'month':
-                  '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}',
-              'timezoneOffsetMinutes': DateTime(
-                month.year,
-                month.month,
-              ).timeZoneOffset.inMinutes.toString(),
-            },
-          ).toString();
-    final response = await _send('GET', path, token: token);
-    final activities = (response['activities'] as List<dynamic>)
-        .map((item) => ActivityRecord.fromJson(item as Map<String, dynamic>))
-        .toList();
-    final summary = response['summary'] as Map<String, dynamic>? ?? const {};
+  Future<ActivitySummary> activities({DateTime? month}) async {
+    final parameters = <String, String>{};
+    if (month != null) {
+      parameters['month'] = '${month.year.toString().padLeft(4, '0')}-'
+          '${month.month.toString().padLeft(2, '0')}';
+      parameters['timezoneOffsetMinutes'] =
+          DateTime.now().timeZoneOffset.inMinutes.toString();
+    }
+    final path = Uri(
+      path: '/api/me/activities',
+      queryParameters: parameters.isEmpty ? null : parameters,
+    ).toString();
+    final response = await _request('GET', path);
+    final records = _list(response['activities'], 'activities');
+    final summary = _object(response['summary'], 'summary');
     return ActivitySummary(
-      activities: activities,
-      totalPoints: summary['totalPoints'] as int? ?? 0,
-      totalActivities: summary['totalActivities'] as int? ?? activities.length,
-      sortedCount: summary['sortedCount'] as int? ?? 0,
-      depositedCount: summary['depositedCount'] as int? ?? 0,
+      activities: records
+          .map((item) => ActivityRecord.fromJson(_object(item, 'activity')))
+          .toList(),
+      totalPoints: _integer(summary['totalPoints'], 'totalPoints'),
+      totalActivities: _integer(summary['totalActivities'], 'totalActivities'),
+      sortedCount: _integer(summary['sortedCount'], 'sortedCount'),
+      depositedCount: _integer(summary['depositedCount'], 'depositedCount'),
     );
   }
 
-  Future<ActivityRecord> recordClassification({
+  Future<void> recordClassification({
     required String wasteType,
     double? confidence,
   }) async {
-    final token = await _requiredToken();
-    final response = await _send(
+    await _request(
       'POST',
       '/api/me/activities',
-      token: token,
       body: {
         'wasteType': wasteType,
         if (confidence != null) 'confidence': confidence,
       },
     );
-    return ActivityRecord.fromJson(
-      response['activity'] as Map<String, dynamic>,
+  }
+
+  Future<List<TutorialProgress>> tutorialProgress() async {
+    final response = await _request('GET', '/api/me/tutorial-progress');
+    final records = _list(response['tutorialProgress'], 'tutorialProgress');
+    return records
+        .map(
+          (item) =>
+              TutorialProgress.fromJson(_object(item, 'tutorialProgress')),
+        )
+        .toList();
+  }
+
+  Future<TutorialProgress> saveTutorialProgress({
+    required String tutorialId,
+    required int completedSteps,
+  }) async {
+    final response = await _request(
+      'PUT',
+      '/api/me/tutorial-progress/${Uri.encodeComponent(tutorialId)}',
+      body: {'completedSteps': completedSteps},
+    );
+    return TutorialProgress.fromJson(_object(response['progress'], 'progress'));
+  }
+
+  Future<void> resetTutorialProgress(String tutorialId) async {
+    await _request(
+      'DELETE',
+      '/api/me/tutorial-progress/${Uri.encodeComponent(tutorialId)}',
     );
   }
 
-  Future<AppUser> _saveSession(Map<String, dynamic> response) async {
+  Future<List<CommunityEvent>> events() async {
+    final response = await _request('GET', '/api/me/events');
+    final records = _list(response['events'], 'events');
+    return records
+        .map((item) => CommunityEvent.fromJson(_object(item, 'event')))
+        .toList();
+  }
+
+  Future<CommunityEvent> joinEvent(String eventId) async {
+    final response = await _request(
+      'POST',
+      '/api/me/events/${Uri.encodeComponent(eventId)}/registration',
+    );
+    return CommunityEvent.fromJson(_object(response['event'], 'event'));
+  }
+
+  Future<CommunityEvent> leaveEvent(String eventId) async {
+    final response = await _request(
+      'DELETE',
+      '/api/me/events/${Uri.encodeComponent(eventId)}/registration',
+    );
+    return CommunityEvent.fromJson(_object(response['event'], 'event'));
+  }
+
+  Future<List<AgendaItem>> agendaItems() async {
+    final response = await _request('GET', '/api/me/agenda');
+    final records = _list(response['agendaItems'], 'agendaItems');
+    return records
+        .map((item) => AgendaItem.fromJson(_object(item, 'agendaItem')))
+        .toList();
+  }
+
+  Future<AgendaItem> createAgendaItem({
+    required String title,
+    required String description,
+    required DateTime startsAt,
+    required int? reminderMinutesBefore,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/api/me/agenda',
+      body: {
+        'title': title,
+        'description': description,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'reminderMinutesBefore': reminderMinutesBefore,
+      },
+    );
+    return AgendaItem.fromJson(_object(response['agendaItem'], 'agendaItem'));
+  }
+
+  Future<AgendaItem> updateAgendaItem({
+    required String id,
+    required String title,
+    required String description,
+    required DateTime startsAt,
+    required int? reminderMinutesBefore,
+  }) async {
+    final response = await _request(
+      'PUT',
+      '/api/me/agenda/${Uri.encodeComponent(id)}',
+      body: {
+        'title': title,
+        'description': description,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'reminderMinutesBefore': reminderMinutesBefore,
+      },
+    );
+    return AgendaItem.fromJson(_object(response['agendaItem'], 'agendaItem'));
+  }
+
+  Future<void> deleteAgendaItem(String id) async {
+    await _request(
+      'DELETE',
+      '/api/me/agenda/${Uri.encodeComponent(id)}',
+    );
+  }
+
+  Future<AppUser> _saveAuthResponse(Map<String, dynamic> response) async {
     final token = response['token'];
     if (token is! String || token.isEmpty) {
-      throw const ApiException('Server tidak mengembalikan token sesi.');
+      throw const FormatException(
+          'Respons autentikasi tidak menyertakan token.');
     }
-    await _storage.write(key: _tokenKey, value: token);
-    return AppUser.fromJson(response['user'] as Map<String, dynamic>);
+    await _tokenStore.write(token);
+    return AppUser.fromJson(_object(response['user'], 'user'));
   }
 
-  Future<String> _requiredToken() async {
-    final token = await _storage.read(key: _tokenKey);
-    if (token == null) {
-      throw const ApiException('Silakan masuk untuk menggunakan fitur ini.');
-    }
-    return token;
-  }
-
-  Future<Map<String, dynamic>> _send(
+  Future<Map<String, dynamic>> _request(
     String method,
     String path, {
-    String? token,
     Map<String, Object?>? body,
+    bool authenticated = true,
   }) async {
-    final uri = Uri.parse('$_apiBaseUrl$path');
-    final headers = <String, String>{
-      'accept': 'application/json',
-      if (body != null) 'content-type': 'application/json',
-      if (token != null) 'authorization': 'Bearer $token',
+    final headers = <String, String>{'content-type': 'application/json'};
+    if (authenticated) {
+      final token = await _tokenStore.read();
+      if (token == null || token.isEmpty) {
+        throw const ApiException(401, 'Silakan masuk untuk melanjutkan.');
+      }
+      headers['authorization'] = 'Bearer $token';
+    }
+
+    final uri = Uri.parse('$_baseUrl$path');
+    final encodedBody = body == null ? null : jsonEncode(body);
+    final response = switch (method) {
+      'GET' => await _client.get(uri, headers: headers),
+      'POST' => await _client.post(uri, headers: headers, body: encodedBody),
+      'PUT' => await _client.put(uri, headers: headers, body: encodedBody),
+      'PATCH' => await _client.patch(uri, headers: headers, body: encodedBody),
+      'DELETE' =>
+        await _client.delete(uri, headers: headers, body: encodedBody),
+      _ =>
+        throw ArgumentError.value(method, 'method', 'Unsupported HTTP method'),
     };
 
-    try {
-      final response = switch (method) {
-        'GET' => await _client.get(uri, headers: headers),
-        'POST' => await _client.post(
-            uri,
-            headers: headers,
-            body: jsonEncode(body),
-          ),
-        'PATCH' => await _client.patch(
-            uri,
-            headers: headers,
-            body: jsonEncode(body),
-          ),
-        _ => throw ArgumentError.value(method, 'method'),
-      };
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        throw ApiException(
-          'Respons server tidak sesuai format.',
-          statusCode: response.statusCode,
-        );
-      }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final message = decoded['message'];
-        throw ApiException(
-          message is String ? message : 'Permintaan ke server gagal.',
-          statusCode: response.statusCode,
-        );
-      }
-      return decoded;
-    } on http.ClientException {
-      throw const ApiException(
-        'Tidak dapat terhubung ke server Pilara. Pastikan backend sedang berjalan.',
-      );
-    } on FormatException {
-      throw const ApiException('Server mengirim respons yang tidak valid.');
+    final decoded =
+        response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Respons API harus berupa objek JSON.');
     }
+    if (response.statusCode == 401 && authenticated) {
+      await _tokenStore.delete();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final error = decoded['error'];
+      final responseMessage = decoded['message'];
+      final nestedMessage =
+          error is Map<String, dynamic> ? error['message'] : null;
+      final message = responseMessage is String
+          ? responseMessage
+          : nestedMessage is String
+              ? nestedMessage
+              : error is String
+                  ? error
+                  : 'Permintaan gagal (${response.statusCode}).';
+      throw ApiException(response.statusCode, message);
+    }
+    return decoded;
   }
-}
-
-class ApiException implements Exception {
-  const ApiException(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
 }
 
 class AppUser {
@@ -231,24 +400,28 @@ class AppUser {
     required this.id,
     required this.name,
     required this.email,
-    required this.bio,
+    this.bio = '',
+    this.avatarUrl,
   });
 
   final int id;
   final String name;
   final String email;
   final String bio;
+  final String? avatarUrl;
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
-        id: json['id'] as int,
-        name: json['name'] as String,
-        email: json['email'] as String,
-        bio: json['bio'] as String? ?? '',
+        id: _integer(json['id'], 'id'),
+        name: _string(json['name'], 'name'),
+        email: _string(json['email'], 'email'),
+        bio: json['bio'] is String ? json['bio'] as String : '',
+        avatarUrl:
+            json['avatarUrl'] is String ? json['avatarUrl'] as String : null,
       );
 }
 
-class ArticleSummary {
-  const ArticleSummary({
+class ArticleMetadata {
+  const ArticleMetadata({
     required this.id,
     required this.title,
     required this.description,
@@ -268,87 +441,16 @@ class ArticleSummary {
   final String updatedDate;
   final String headerImage;
 
-  factory ArticleSummary.fromJson(Map<String, dynamic> json) => ArticleSummary(
-        id: json['id'] as int,
-        title: json['title'] as String,
-        description: json['description'] as String,
-        category: json['category'] as String,
-        readTime: json['readTime'] as String,
-        author: json['author'] as String,
-        updatedDate: json['updatedDate'] as String,
-        headerImage: json['headerImage'] as String,
-      );
-}
-
-class WastePoint {
-  const WastePoint({
-    required this.id,
-    required this.name,
-    required this.address,
-    required this.description,
-    required this.latitude,
-    required this.longitude,
-    required this.acceptedWaste,
-    required this.rating,
-    required this.openTime,
-    required this.icon,
-  });
-
-  final String id;
-  final String name;
-  final String address;
-  final String description;
-  final double latitude;
-  final double longitude;
-  final List<String> acceptedWaste;
-  final double rating;
-  final String openTime;
-  final String icon;
-
-  factory WastePoint.fromJson(Map<String, dynamic> json) => WastePoint(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        address: json['address'] as String,
-        description: json['description'] as String,
-        latitude: (json['latitude'] as num).toDouble(),
-        longitude: (json['longitude'] as num).toDouble(),
-        acceptedWaste: (json['acceptedWaste'] as List<dynamic>).cast<String>(),
-        rating: (json['rating'] as num).toDouble(),
-        openTime: json['openTime'] as String,
-        icon: json['icon'] as String,
-      );
-}
-
-class ActivityRecord {
-  const ActivityRecord({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.category,
-    required this.wasteType,
-    required this.points,
-    required this.confidence,
-    required this.occurredAt,
-  });
-
-  final int id;
-  final String title;
-  final String subtitle;
-  final String category;
-  final String wasteType;
-  final int points;
-  final double? confidence;
-  final DateTime occurredAt;
-
-  factory ActivityRecord.fromJson(Map<String, dynamic> json) => ActivityRecord(
-        id: json['id'] as int,
-        title: json['title'] as String,
-        subtitle: json['subtitle'] as String,
-        category: json['category'] as String,
-        wasteType: json['wasteType'] as String,
-        points: json['points'] as int,
-        confidence: (json['confidence'] as num?)?.toDouble(),
-        occurredAt: DateTime.parse(json['occurredAt'] as String),
+  factory ArticleMetadata.fromJson(Map<String, dynamic> json) =>
+      ArticleMetadata(
+        id: _integer(json['id'], 'id'),
+        title: _string(json['title'], 'title'),
+        description: _string(json['description'], 'description'),
+        category: _string(json['category'], 'category'),
+        readTime: _string(json['readTime'], 'readTime'),
+        author: _string(json['author'], 'author'),
+        updatedDate: _string(json['updatedDate'], 'updatedDate'),
+        headerImage: _string(json['headerImage'], 'headerImage'),
       );
 }
 
@@ -366,4 +468,167 @@ class ActivitySummary {
   final int totalActivities;
   final int sortedCount;
   final int depositedCount;
+}
+
+class ActivityRecord {
+  const ActivityRecord({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.category,
+    required this.wasteType,
+    required this.points,
+    required this.occurredAt,
+  });
+
+  final int id;
+  final String title;
+  final String subtitle;
+  final String category;
+  final String wasteType;
+  final int points;
+  final DateTime occurredAt;
+
+  factory ActivityRecord.fromJson(Map<String, dynamic> json) => ActivityRecord(
+        id: _integer(json['id'], 'id'),
+        title: _string(json['title'], 'title'),
+        subtitle: _string(json['subtitle'], 'subtitle'),
+        category: _string(json['category'], 'category'),
+        wasteType: _string(json['wasteType'], 'wasteType'),
+        points: _integer(json['points'], 'points'),
+        occurredAt:
+            DateTime.parse(_string(json['occurredAt'], 'occurredAt')).toLocal(),
+      );
+}
+
+class TutorialProgress {
+  const TutorialProgress({
+    required this.tutorialId,
+    required this.completedSteps,
+    required this.updatedAt,
+  });
+
+  final String tutorialId;
+  final int completedSteps;
+  final DateTime updatedAt;
+
+  factory TutorialProgress.fromJson(Map<String, dynamic> json) =>
+      TutorialProgress(
+        tutorialId: _string(json['tutorialId'], 'tutorialId'),
+        completedSteps: _integer(json['completedSteps'], 'completedSteps'),
+        updatedAt:
+            DateTime.parse(_string(json['updatedAt'], 'updatedAt')).toLocal(),
+      );
+}
+
+class CommunityEvent {
+  const CommunityEvent({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.location,
+    required this.type,
+    required this.startsAt,
+    required this.participantCount,
+    required this.capacity,
+    required this.isJoined,
+    required this.registrationOpen,
+    this.coverImage,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String location;
+  final String type;
+  final DateTime startsAt;
+  final int participantCount;
+  final int? capacity;
+  final bool isJoined;
+  final bool registrationOpen;
+  final String? coverImage;
+
+  factory CommunityEvent.fromJson(Map<String, dynamic> json) => CommunityEvent(
+        id: _string(json['id'], 'id'),
+        title: _string(json['title'], 'title'),
+        description: _string(json['description'], 'description'),
+        location: _string(json['location'], 'location'),
+        type: _string(json['type'], 'type'),
+        startsAt:
+            DateTime.parse(_string(json['startsAt'], 'startsAt')).toLocal(),
+        participantCount:
+            _integer(json['participantCount'], 'participantCount'),
+        capacity: json['capacity'] == null
+            ? null
+            : _integer(json['capacity'], 'capacity'),
+        isJoined: json['isJoined'] is bool
+            ? json['isJoined'] as bool
+            : throw const FormatException(
+                'Field "isJoined" harus berupa bool.'),
+        registrationOpen: json['registrationOpen'] is bool
+            ? json['registrationOpen'] as bool
+            : throw const FormatException(
+                'Field "registrationOpen" harus berupa bool.',
+              ),
+        coverImage: json['coverImage'] == null
+            ? null
+            : _string(json['coverImage'], 'coverImage'),
+      );
+}
+
+class AgendaItem {
+  const AgendaItem({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.startsAt,
+    required this.reminderMinutesBefore,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final DateTime startsAt;
+  final int? reminderMinutesBefore;
+
+  factory AgendaItem.fromJson(Map<String, dynamic> json) => AgendaItem(
+        id: _string(json['id'], 'id'),
+        title: _string(json['title'], 'title'),
+        description: _string(json['description'], 'description'),
+        startsAt:
+            DateTime.parse(_string(json['startsAt'], 'startsAt')).toLocal(),
+        reminderMinutesBefore: json['reminderMinutesBefore'] == null
+            ? null
+            : _integer(json['reminderMinutesBefore'], 'reminderMinutesBefore'),
+      );
+}
+
+class ApiException implements Exception {
+  const ApiException(this.statusCode, this.message);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+Map<String, dynamic> _object(Object? value, String field) {
+  if (value is Map<String, dynamic>) return value;
+  throw FormatException('Field "$field" harus berupa objek.');
+}
+
+List<Object?> _list(Object? value, String field) {
+  if (value is List<Object?>) return value;
+  throw FormatException('Field "$field" harus berupa daftar.');
+}
+
+String _string(Object? value, String field) {
+  if (value is String) return value;
+  throw FormatException('Field "$field" harus berupa teks.');
+}
+
+int _integer(Object? value, String field) {
+  if (value is num) return value.toInt();
+  throw FormatException('Field "$field" harus berupa angka.');
 }

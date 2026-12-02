@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../services/app_theme_controller.dart';
+import '../core/localization/app_strings.dart';
+import '../routers/app_router.dart';
+import '../services/app_preferences.dart';
 import '../services/google_auth_service.dart';
 import '../services/pilara_api.dart';
-import 'signin_screen.dart';
+import '../widgets/user_avatar.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -13,9 +16,13 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static const _maxAvatarBytes = 512 * 1024;
+  final ImagePicker _imagePicker = ImagePicker();
   bool _notificationEnabled = true;
+  bool _isUploadingAvatar = false;
   AppUser? _user;
-  int? _points;
+  ActivitySummary? _activitySummary;
+  AppStrings _strings = const AppStrings(0);
 
   @override
   void initState() {
@@ -25,27 +32,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _loadProfile() async {
     try {
-      final user = await PilaraApi.instance.currentUser();
-      if (user == null) {
-        throw const ApiException('Sesi berakhir. Silakan masuk kembali.');
-      }
-      final activitySummary = await PilaraApi.instance.fetchActivities();
+      final results = await Future.wait<Object>([
+        PilaraApi.instance.currentUser(),
+        PilaraApi.instance.activities(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _user = user;
-        _points = activitySummary.totalPoints;
+        _user = results[0] as AppUser;
+        _activitySummary = results[1] as ActivitySummary;
       });
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
+        SnackBar(
+          content: Text('${_strings.t('profile_load_failed')}: $error'),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final locale = Localizations.localeOf(context);
+    _strings = AppStrings(locale.languageCode == 'en' ? 1 : 0);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -64,15 +73,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 24),
               _buildProfileCard(),
               const SizedBox(height: 26),
-              _buildSectionTitle('Akun'),
+              _buildSectionTitle(_strings.t('account')),
               const SizedBox(height: 10),
               _buildAccountSection(),
               const SizedBox(height: 24),
-              _buildSectionTitle('Preferensi'),
+              _buildSectionTitle(_strings.t('preferences')),
               const SizedBox(height: 10),
               _buildPreferenceSection(),
               const SizedBox(height: 24),
-              _buildSectionTitle('Bantuan & Informasi'),
+              _buildSectionTitle(_strings.t('help_info')),
               const SizedBox(height: 10),
               _buildHelpSection(),
               const SizedBox(height: 26),
@@ -86,15 +95,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: colors.onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Versi 1.0.0',
+                      _strings.t('version'),
                       style: TextStyle(
                         fontSize: 10,
-                        color: colors.onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -112,46 +121,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   Widget _buildHeader() {
-    return Row(
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Profil',
-                style: TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Kelola akun dan preferensi kamu',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+        Text(
+          _strings.t('profile'),
+          style: TextStyle(
+            fontSize: 25,
+            fontWeight: FontWeight.w800,
+            color: colors.onSurface,
+            letterSpacing: -0.5,
           ),
         ),
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
-          ),
-          child: Icon(
-            Icons.settings_outlined,
-            color: Theme.of(context).colorScheme.onSurface,
+        const SizedBox(height: 5),
+        Text(
+          _strings.t('profile_manage'),
+          style: TextStyle(
+            fontSize: 14,
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ],
@@ -163,18 +152,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   Widget _buildProfileCard() {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(26),
         border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant,
+          color: colors.outlineVariant,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 15,
             offset: const Offset(0, 6),
           ),
@@ -186,44 +176,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               Stack(
                 children: [
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE4F5EC),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFBFE4CE),
-                        width: 2,
+                  Tooltip(
+                    message: _strings.t('avatar_edit'),
+                    child: InkWell(
+                      onTap: _isUploadingAvatar ? null : _changeAvatar,
+                      borderRadius: BorderRadius.circular(36),
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE4F5EC),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: const Color(0xFFBFE4CE),
+                            width: 2,
+                          ),
+                        ),
+                        child: UserAvatar(
+                          avatarUrl: _user?.avatarUrl,
+                          iconSize: 39,
+                        ),
                       ),
-                    ),
-                    child: const Icon(
-                      Icons.person_rounded,
-                      size: 39,
-                      color: Color(0xFF1E8E5A),
                     ),
                   ),
                   Positioned(
                     right: 0,
                     bottom: 1,
-                    child: Container(
-                      width: 23,
-                      height: 23,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E8E5A),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white,
-                          width: 2,
+                    child: GestureDetector(
+                      onTap: _isUploadingAvatar ? null : _changeAvatar,
+                      child: Container(
+                        width: 23,
+                        height: 23,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E8E5A),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white,
+                            width: 2,
+                          ),
                         ),
-                      ),
-                      child: const Icon(
-                        Icons.edit_rounded,
-                        size: 11,
-                        color: Colors.white,
+                        child: const Icon(
+                          Icons.edit_rounded,
+                          size: 11,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
+                  if (_isUploadingAvatar)
+                    Positioned.fill(
+                      child: ClipOval(
+                        child: ColoredBox(
+                          color: Colors.black54,
+                          child: Center(
+                            child: SizedBox(
+                              width: 25,
+                              height: 25,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Theme.of(context).colorScheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(width: 15),
@@ -232,23 +250,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _user?.name ?? 'Memuat profil...',
+                      _user?.name ?? _strings.t('profile_loading'),
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: Theme.of(context).colorScheme.onSurface,
+                        color: colors.onSurface,
                       ),
                     ),
                     SizedBox(height: 4),
                     Text(
                       _user?.bio.isNotEmpty == true
                           ? _user!.bio
-                          : 'Tambahkan bio singkat',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                          : _strings.t('profile_default'),
                       style: TextStyle(
                         fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        color: colors.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -258,18 +274,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         Icon(
                           Icons.email_outlined,
                           size: 13,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          color: colors.onSurfaceVariant,
                         ),
                         SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            _user?.email ?? ' ',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
+                        Text(
+                          _user?.email ?? '',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -282,7 +294,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 20),
           Container(
             height: 1,
-            color: Theme.of(context).colorScheme.outlineVariant,
+            color: colors.outlineVariant,
           ),
           const SizedBox(height: 17),
           Row(
@@ -290,32 +302,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Expanded(
                 child: _profileStat(
                   icon: Icons.stars_rounded,
-                  value: _points?.toString() ?? '—',
-                  label: 'Poin',
+                  value: _activitySummary?.totalPoints.toString() ?? '—',
+                  label: _strings.t('points_label'),
                 ),
               ),
               Container(
                 width: 1,
                 height: 38,
-                color: Theme.of(context).colorScheme.outlineVariant,
+                color: colors.outlineVariant,
               ),
               Expanded(
                 child: _profileStat(
                   icon: Icons.workspace_premium_rounded,
-                  value: '—',
-                  label: 'Level',
+                  value: '${_strings.t('level')} —',
+                  label: _strings.t('level'),
                 ),
               ),
               Container(
                 width: 1,
                 height: 38,
-                color: Theme.of(context).colorScheme.outlineVariant,
+                color: colors.outlineVariant,
               ),
               Expanded(
                 child: _profileStat(
                   icon: Icons.local_fire_department_rounded,
                   value: '—',
-                  label: 'Streak',
+                  label: _strings.t('streak'),
                 ),
               ),
             ],
@@ -323,6 +335,77 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _changeAvatar() async {
+    if (_isUploadingAvatar) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: Text(
+                _strings.t('avatar_select_source'),
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: Text(_strings.t('avatar_take_photo')),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text(_strings.t('avatar_choose_gallery')),
+              onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    try {
+      final image = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 85,
+      );
+      if (image == null || !mounted) return;
+      setState(() => _isUploadingAvatar = true);
+
+      final imageBytes = await image.readAsBytes();
+      if (!mounted) return;
+      if (imageBytes.length > _maxAvatarBytes) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_strings.t('avatar_too_large'))),
+        );
+        return;
+      }
+
+      final updatedUser = await PilaraApi.instance.updateAvatar(
+        imageBytes: imageBytes,
+        contentType: 'image/jpeg',
+      );
+      if (!mounted) return;
+      setState(() => _user = updatedUser);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_strings.t('avatar_updated'))),
+      );
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${_strings.t('avatar_upload_failed')}: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
+    }
   }
 
   // ============================================================
@@ -334,6 +417,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String value,
     required String label,
   }) {
+    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
         Icon(
@@ -347,7 +431,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w800,
-            color: Theme.of(context).colorScheme.onSurface,
+            color: colors.onSurface,
           ),
         ),
         const SizedBox(height: 2),
@@ -355,7 +439,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           label,
           style: TextStyle(
             fontSize: 9,
-            color: Colors.grey.shade500,
+            color: colors.onSurfaceVariant,
           ),
         ),
       ],
@@ -388,19 +472,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.person_outline_rounded,
           iconBackground: const Color(0xFFE8F5ED),
           iconColor: const Color(0xFF1E8E5A),
-          title: 'Edit Profil',
-          subtitle: 'Nama dan bio akun',
-          onTap: _showEditProfileDialog,
+          title: _strings.t('edit_profile'),
+          subtitle: _strings.t('profile_info'),
+          onTap: _editProfile,
         ),
         _buildDivider(),
         _buildMenuItem(
           icon: Icons.email_outlined,
           iconBackground: const Color(0xFFEAF1FB),
           iconColor: const Color(0xFF4A78B8),
-          title: 'Email & Akun',
-          subtitle: 'Kelola informasi login',
+          title: _strings.t('email_account'),
+          subtitle: _strings.t('login_info'),
           onTap: () {
-            _showComingSoon('Email & Akun');
+            _showComingSoon(_strings.t('email_account'));
           },
         ),
         _buildDivider(),
@@ -408,10 +492,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.location_on_outlined,
           iconBackground: const Color(0xFFFFF1E3),
           iconColor: const Color(0xFFE38A25),
-          title: 'Lokasi Setor',
-          subtitle: 'Atur lokasi pengelolaan sampah',
+          title: _strings.t('dropoff_location'),
+          subtitle: _strings.t('manage_dropoff'),
           onTap: () {
-            _showComingSoon('Lokasi Setor');
+            _showComingSoon(_strings.t('dropoff_location'));
           },
         ),
       ],
@@ -427,24 +511,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
       children: [
         _buildNotificationItem(),
         _buildDivider(),
-        _buildThemeItem(),
+        _buildThemePreference(),
         _buildDivider(),
         _buildMenuItem(
           icon: Icons.language_rounded,
           iconBackground: const Color(0xFFE9F2F8),
           iconColor: const Color(0xFF4B829E),
-          title: 'Bahasa',
-          subtitle: 'Bahasa Indonesia',
-          onTap: () {
-            _showComingSoon('Pengaturan Bahasa');
-          },
+          title: _strings.t('language'),
+          subtitle: AppPreferences.instance.language.value == 1
+              ? _strings.t('language_english')
+              : _strings.t('language_indonesian'),
+          onTap: _showLanguagePicker,
         ),
       ],
     );
   }
 
-  Widget _buildThemeItem() {
-    final darkMode = AppThemeController.instance.isDarkMode;
+  Widget _buildThemePreference() {
+    final preferences = AppPreferences.instance;
+    final isDarkMode = preferences.isDarkMode;
+    final colors = Theme.of(context).colorScheme;
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       child: Row(
@@ -453,12 +540,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: const Color(0xFFF0ECF9),
+              color: colors.secondaryContainer,
               borderRadius: BorderRadius.circular(13),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.dark_mode_outlined,
-              color: Color(0xFF7862A7),
+              color: colors.onSecondaryContainer,
               size: 21,
             ),
           ),
@@ -468,27 +555,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tampilan',
+                  _strings.t('display'),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: colors.onSurface,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  darkMode ? 'Gunakan tema gelap' : 'Gunakan tema terang',
+                  _strings.t(
+                    isDarkMode ? 'mode_dark_active' : 'mode_light_active',
+                  ),
                   style: TextStyle(
                     fontSize: 10,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
           ),
           Switch.adaptive(
-            value: darkMode,
-            activeThumbColor: const Color(0xFF1E8E5A),
+            value: isDarkMode,
             onChanged: _setDarkMode,
           ),
         ],
@@ -498,40 +586,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _setDarkMode(bool enabled) async {
     try {
-      await AppThemeController.instance.setDarkMode(enabled);
+      await AppPreferences.instance.setDarkMode(enabled);
     } on Exception catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Pengaturan tampilan gagal disimpan: $error')),
+        SnackBar(content: Text(error.toString())),
       );
     }
   }
 
-  Future<void> _showEditProfileDialog() async {
-    final user = _user;
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil belum selesai dimuat.')),
-      );
-      return;
-    }
-
-    final updatedUser = await showDialog<AppUser>(
+  Future<void> _showLanguagePicker() async {
+    final currentLanguage =
+        AppPreferences.instance.language.value == 1 ? 'en' : 'id';
+    final selectedLanguage = await showDialog<String>(
       context: context,
-      builder: (_) => _EditProfileDialog(
-        initialName: user.name,
-        initialBio: user.bio,
-        onSave: (name, bio) => PilaraApi.instance.updateProfile(
-          name: name,
-          bio: bio,
-        ),
+      builder: (context) => SimpleDialog(
+        title: Text(_strings.t('select_language')),
+        children: [
+          RadioGroup<String>(
+            groupValue: currentLanguage,
+            onChanged: (value) => Navigator.pop(context, value),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RadioListTile<String>(
+                  value: 'id',
+                  title: Text(_strings.t('language_indonesian')),
+                ),
+                RadioListTile<String>(
+                  value: 'en',
+                  title: Text(_strings.t('language_english')),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
-    if (updatedUser == null || !mounted) return;
-    setState(() => _user = updatedUser);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profil berhasil diperbarui.')),
-    );
+    if (selectedLanguage == null) return;
+
+    try {
+      await AppPreferences.instance.setLanguage(selectedLanguage);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString())),
+      );
+    }
   }
 
   // ============================================================
@@ -565,16 +666,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Notifikasi',
+                  _strings.t('notifications'),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
-                  'Pengingat dan update aktivitas',
+                  _strings.t('notification_description'),
                   style: TextStyle(
                     fontSize: 10,
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -585,7 +686,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           Switch.adaptive(
             value: _notificationEnabled,
-            activeThumbColor: const Color(0xFF1E8E5A),
+            activeTrackColor: Theme.of(context).colorScheme.primary,
             onChanged: (value) {
               setState(() {
                 _notificationEnabled = value;
@@ -608,10 +709,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.help_outline_rounded,
           iconBackground: const Color(0xFFEAF4FB),
           iconColor: const Color(0xFF4D87A9),
-          title: 'Pusat Bantuan',
-          subtitle: 'Pertanyaan dan panduan penggunaan',
+          title: _strings.t('help_center'),
+          subtitle: _strings.t('help_description'),
           onTap: () {
-            _showComingSoon('Pusat Bantuan');
+            _showComingSoon(_strings.t('help_center'));
           },
         ),
         _buildDivider(),
@@ -619,10 +720,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.shield_outlined,
           iconBackground: const Color(0xFFEFF3EC),
           iconColor: const Color(0xFF61795D),
-          title: 'Privasi & Keamanan',
-          subtitle: 'Kelola keamanan akun kamu',
+          title: _strings.t('privacy_security'),
+          subtitle: _strings.t('privacy_description'),
           onTap: () {
-            _showComingSoon('Privasi & Keamanan');
+            _showComingSoon(_strings.t('privacy_security'));
           },
         ),
         _buildDivider(),
@@ -630,8 +731,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.info_outline_rounded,
           iconBackground: const Color(0xFFF0F0F0),
           iconColor: const Color(0xFF6E746F),
-          title: 'Tentang Pilara',
-          subtitle: 'Informasi aplikasi',
+          title: _strings.t('about'),
+          subtitle: _strings.t('about_description'),
           onTap: () {
             _showAboutPilara();
           },
@@ -674,6 +775,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
+    final colors = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(21),
@@ -707,7 +809,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.onSurface,
+                      color: colors.onSurface,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -717,7 +819,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -725,7 +827,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             Icon(
               Icons.chevron_right_rounded,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              color: colors.onSurfaceVariant,
               size: 21,
             ),
           ],
@@ -763,31 +865,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
           vertical: 15,
         ),
         decoration: BoxDecoration(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF3B2525)
-              : const Color(0xFFFFF2F2),
+          color: Theme.of(context).colorScheme.errorContainer,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF624040)
-                : const Color(0xFFFFDDDD),
+            color: Theme.of(context).colorScheme.error.withValues(alpha: 0.3),
           ),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               Icons.logout_rounded,
               size: 19,
-              color: Color(0xFFD9534F),
+              color: Theme.of(context).colorScheme.error,
             ),
             SizedBox(width: 8),
             Text(
-              'Keluar dari Akun',
+              _strings.t('logout'),
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
-                color: Color(0xFFD9534F),
+                color: Theme.of(context).colorScheme.error,
               ),
             ),
           ],
@@ -804,7 +902,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '$feature akan segera tersedia.',
+          '$feature ${_strings.t('coming_soon')}',
         ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
@@ -813,6 +911,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
         duration: const Duration(seconds: 2),
       ),
     );
+  }
+
+  Future<void> _editProfile() async {
+    final user = _user;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_strings.t('profile_not_loaded'))),
+      );
+      return;
+    }
+    final nameController = TextEditingController(text: user.name);
+    final bioController = TextEditingController(text: user.bio);
+    final shouldSave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_strings.t('edit_profile')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(labelText: _strings.t('name')),
+            ),
+            TextField(
+              controller: bioController,
+              maxLength: 280,
+              decoration: InputDecoration(labelText: _strings.t('bio')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(_strings.t('cancel')),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(_strings.t('save')),
+          ),
+        ],
+      ),
+    );
+    if (shouldSave != true) {
+      nameController.dispose();
+      bioController.dispose();
+      return;
+    }
+    try {
+      final updated = await PilaraApi.instance.updateProfile(
+        name: nameController.text.trim(),
+        bio: bioController.text.trim(),
+      );
+      if (mounted) setState(() => _user = updated);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${_strings.t('profile_update_failed')}: $error'),
+          ),
+        );
+      }
+    } finally {
+      nameController.dispose();
+      bioController.dispose();
+    }
   }
 
   // ============================================================
@@ -827,19 +990,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
-          title: const Text(
-            'Tentang Pilara',
-            style: TextStyle(
+          title: Text(
+            _strings.t('about'),
+            style: const TextStyle(
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: const Text(
-            'Pilara adalah aplikasi yang membantu '
-            'pengguna mengenali, memilah, dan '
-            'mengelola sampah dengan lebih mudah '
-            'sekaligus membangun kebiasaan ramah '
-            'lingkungan.',
-            style: TextStyle(
+          content: Text(
+            _strings.t('about_description_full'),
+            style: const TextStyle(
               height: 1.5,
               fontSize: 13,
             ),
@@ -849,10 +1008,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () {
                 Navigator.pop(context);
               },
-              child: const Text(
-                'Tutup',
+              child: Text(
+                _strings.t('close'),
                 style: TextStyle(
-                  color: Color(0xFF1E8E5A),
+                  color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -868,6 +1027,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ============================================================
 
   void _showLogoutDialog() {
+    final navigator = Navigator.of(context);
     showDialog(
       context: context,
       builder: (context) {
@@ -875,15 +1035,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(23),
           ),
-          title: const Text(
-            'Keluar dari akun?',
+          title: Text(
+            _strings.t('logout_confirm'),
             style: TextStyle(
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: const Text(
-            'Kamu harus login kembali untuk '
-            'mengakses akun Pilara.',
+          content: Text(
+            _strings.t('logout_prompt'),
             style: TextStyle(
               fontSize: 13,
               height: 1.4,
@@ -894,165 +1053,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onPressed: () {
                 Navigator.pop(context);
               },
-              child: const Text(
-                'Batal',
+              child: Text(
+                _strings.t('cancel'),
                 style: TextStyle(
-                  color: Color(0xFF68736D),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(context);
-                _logout();
+                try {
+                  await GoogleAuthService.instance.signOut();
+                  await PilaraApi.instance.logout();
+                  if (!mounted) return;
+                  navigator.pushNamedAndRemoveUntil(
+                    AppRouter.signin,
+                    (_) => false,
+                  );
+                } catch (error) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '${_strings.t('logout_failed')}: $error',
+                      ),
+                    ),
+                  );
+                }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFD9534F),
-                foregroundColor: Colors.white,
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text(
-                'Keluar',
-              ),
+              child: Text(_strings.t('logout_action')),
             ),
           ],
         );
       },
-    );
-  }
-
-  Future<void> _logout() async {
-    await PilaraApi.instance.clearSession();
-    await GoogleAuthService.instance.signOut();
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const SignInScreen()),
-      (_) => false,
-    );
-  }
-}
-
-class _EditProfileDialog extends StatefulWidget {
-  const _EditProfileDialog({
-    required this.initialName,
-    required this.initialBio,
-    required this.onSave,
-  });
-
-  final String initialName;
-  final String initialBio;
-  final Future<AppUser> Function(String name, String bio) onSave;
-
-  @override
-  State<_EditProfileDialog> createState() => _EditProfileDialogState();
-}
-
-class _EditProfileDialogState extends State<_EditProfileDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _bioController;
-  bool _isSaving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.initialName);
-    _bioController = TextEditingController(text: widget.initialBio);
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _isSaving = true);
-
-    try {
-      final user = await widget.onSave(
-        _nameController.text.trim(),
-        _bioController.text.trim(),
-      );
-      if (!mounted) return;
-      Navigator.of(context).pop(user);
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _bioController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Edit Profil'),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: _nameController,
-                maxLength: 80,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Nama',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Nama tidak boleh kosong.';
-                  }
-                  if (value.trim().length > 80) {
-                    return 'Nama maksimal 80 karakter.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _bioController,
-                maxLength: 280,
-                maxLines: 4,
-                minLines: 2,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Bio',
-                  hintText: 'Ceritakan sedikit tentang dirimu',
-                  alignLabelWithHint: true,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: _isSaving ? null : _save,
-          child: _isSaving
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Simpan'),
-        ),
-      ],
     );
   }
 }
