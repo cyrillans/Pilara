@@ -1,11 +1,11 @@
-import 'package:flutter/material.dart';
 import 'dart:io';
+import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
-
 import '../data/dummy_articles.dart';
 import '../routers/app_router.dart';
-import 'camera_screen.dart';
 import 'profile_screen.dart';
+import 'articles_screen.dart';
+import 'community_screen.dart';
 import 'pilah_screen.dart';
 import 'belajar_screen.dart';
 
@@ -36,7 +36,8 @@ class AppStrings {
       'nav_home': 'Beranda',
       'nav_find': 'Cari Titik',
       'nav_learn': 'Belajar',
-      'nav_profile': 'Profil',
+      'nav_community': 'Komunitas',
+      'profile_tooltip': 'Profil',
       'weekly_challenge': 'Tantangan Mingguan',
       'sustainability_tips': 'Tips Ramah Lingkungan',
       'show_all': 'Lihat semua',
@@ -74,6 +75,9 @@ class AppStrings {
       'challenge': 'Challenge',
       'agenda': 'Agenda',
       'guide': 'Panduan',
+      'game_edu': 'Game Edukasi',
+      'community_short': 'Komunitas',
+      'dictionary': 'Kamus',
       'activity_dropoff': 'Setoran Drop-off',
       'activity_dropoff_desc': 'Plastik 1,2 kg di Bank Sampah',
       'activity_challenge': 'Progres Challenge',
@@ -117,7 +121,8 @@ class AppStrings {
       'nav_home': 'Home',
       'nav_find': 'Find Point',
       'nav_learn': 'Learn',
-      'nav_profile': 'Profile',
+      'nav_community': 'Community',
+      'profile_tooltip': 'Profile',
       'weekly_challenge': 'Weekly Challenge',
       'sustainability_tips': 'Sustainability Tips',
       'show_all': 'Show all',
@@ -155,6 +160,9 @@ class AppStrings {
       'challenge': 'Challenge',
       'agenda': 'Agenda',
       'guide': 'Guide',
+      'game_edu': 'Edu Game',
+      'community_short': 'Community',
+      'dictionary': 'Dictionary',
       'activity_dropoff': 'Drop-off Deposit',
       'activity_dropoff_desc': '1.2 kg plastic at Waste Bank',
       'activity_challenge': 'Challenge Progress',
@@ -201,13 +209,8 @@ class AppStrings {
 const int _pointsPerLevel = 100;
 const int _currentPoints = 0;
 
-// Foto cup kopi untuk Tantangan Mingguan
 const String _imgCoffee =
     'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=800&auto=format&fit=crop';
-const String _imgFood =
-    'https://images.unsplash.com/photo-1542838132-92c53300491e?q=80&w=400&auto=format&fit=crop';
-const String _imgEcoLiving =
-    'https://images.unsplash.com/photo-1584473457409-ae5c91d7d8b1?q=80&w=400&auto=format&fit=crop';
 
 // ==================================================================
 // HOME SCREEN
@@ -223,15 +226,21 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int currentIndex = 0;
 
-  void _goTo(int index) => setState(() => currentIndex = index);
+  void _goTo(int index) {
+    if (index < 0 || index >= pages.length) return;
+    setState(() => currentIndex = index);
+  }
+
+  void _openCamera() {
+    Navigator.pushNamed(context, AppRouter.camera);
+  }
 
   late final List<Widget> pages = [
-  HomeContent(onNavigateTab: _goTo),
-  const CameraScreen(),
-  const PilahScreen(),
-  const LearnScreen(),
-  const ProfileScreen(),
-];
+    HomeContent(onNavigateTab: _goTo),
+    const PilahScreen(),
+    const LearnScreen(),
+    const CommunityScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return _BottomBar(
             currentIndex: currentIndex,
             onTap: _goTo,
+            onCameraTap: _openCamera,
             lang: lang,
           );
         },
@@ -259,11 +269,13 @@ class _HomeScreenState extends State<HomeScreen> {
 class _BottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final VoidCallback onCameraTap;
   final int lang;
 
   const _BottomBar({
     required this.currentIndex,
     required this.onTap,
+    required this.onCameraTap,
     required this.lang,
   });
 
@@ -309,23 +321,23 @@ class _BottomBar extends StatelessWidget {
                       label: s.t('nav_find'),
                       icon: Icons.location_on_outlined,
                       selectedIcon: Icons.location_on_rounded,
-                      selected: currentIndex == 2,
-                      onTap: () => onTap(2),
+                      selected: currentIndex == 1,
+                      onTap: () => onTap(1),
                     ),
                     const SizedBox(width: 72),
                     _NavItem(
                       label: s.t('nav_learn'),
                       icon: Icons.menu_book_outlined,
                       selectedIcon: Icons.menu_book_rounded,
-                      selected: currentIndex == 3,
-                      onTap: () => onTap(3),
+                      selected: currentIndex == 2,
+                      onTap: () => onTap(2),
                     ),
                     _NavItem(
-                      label: s.t('nav_profile'),
-                      icon: Icons.person_outline_rounded,
-                      selectedIcon: Icons.person_rounded,
-                      selected: currentIndex == 4,
-                      onTap: () => onTap(4),
+                      label: s.t('nav_community'),
+                      icon: Icons.groups_outlined,
+                      selectedIcon: Icons.groups_rounded,
+                      selected: currentIndex == 3,
+                      onTap: () => onTap(3),
                     ),
                   ],
                 ),
@@ -339,7 +351,7 @@ class _BottomBar extends StatelessWidget {
                 child: Tooltip(
                   message: lang == 0 ? 'Pilah Sampah' : 'Sort Waste',
                   child: GestureDetector(
-                    onTap: () => onTap(1),
+                    onTap: onCameraTap,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       width: 64,
@@ -359,10 +371,8 @@ class _BottomBar extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Icon(
-                        currentIndex == 1
-                            ? Icons.recycling_rounded
-                            : Icons.center_focus_strong_rounded,
+                      child: const Icon(
+                        Icons.center_focus_strong_rounded,
                         color: AppColors.white,
                         size: 28,
                       ),
@@ -424,7 +434,7 @@ class _NavItem extends StatelessWidget {
 }
 
 // ==================================================================
-// WARNA AKSEN TAMBAHAN (untuk ikon & kartu berwarna)
+// WARNA AKSEN TAMBAHAN
 // ==================================================================
 
 const Color _kAmberBg = Color(0xFFFFF3DC);
@@ -437,8 +447,6 @@ const Color _kGreyBg = Color(0xFFEEF1EF);
 
 // ==================================================================
 // TOMBOL REUSABLE
-// Dibuat dari Material + InkWell supaya tidak terpengaruh
-// ElevatedButtonTheme global (penyebab teks tombol terpotong).
 // ==================================================================
 
 class _AppButton extends StatelessWidget {
@@ -528,7 +536,7 @@ class HomeContent extends StatefulWidget {
 
 class _HomeContentState extends State<HomeContent> {
   static const double _hPad = 20;
-  static const double _gap = 22; // jarak antar section
+  static const double _gap = 22;
 
   String _greeting(AppStrings s) {
     final hour = DateTime.now().hour;
@@ -548,20 +556,40 @@ class _HomeContentState extends State<HomeContent> {
     String title,
     Widget child, {
     bool padChild = true,
+    VoidCallback? onAction,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _px(_SectionHeader(title, actionLabel: s.t('show_all'))),
+        _px(_SectionHeader(
+          title,
+          actionLabel: s.t('show_all'),
+          onAction: onAction,
+        )),
         const SizedBox(height: 10),
         padChild ? _px(child) : child,
       ],
     );
   }
 
-  void _goScan() => widget.onNavigateTab?.call(1);
+  void _goScan() {
+    Navigator.pushNamed(context, AppRouter.camera);
+  }
 
-  // User baru = belum punya poin/aktivitas -> tampilkan empty state & statistik 0
+  void _openAllArticles() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ArticlesScreen()),
+    );
+  }
+
+  void _openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ProfileScreen()),
+    );
+  }
+
   bool get _hasActivity => _currentPoints > 0;
 
   @override
@@ -590,11 +618,8 @@ class _HomeContentState extends State<HomeContent> {
                   _px(_buildHeader(s)),
                   const SizedBox(height: 16),
                   _px(_buildHeroCard(s)),
-                  const SizedBox(height: 14),
-                  _px(_ShortcutGrid(lang: lang)),
                   const SizedBox(height: _gap),
 
-                  // Tantangan Mingguan
                   _section(
                     s,
                     s.t('weekly_challenge'),
@@ -602,16 +627,15 @@ class _HomeContentState extends State<HomeContent> {
                   ),
                   const SizedBox(height: _gap),
 
-                  // Komunitas
                   _section(
                     s,
                     s.t('community_title'),
                     _buildCommunity(s),
                     padChild: false,
+                    onAction: () => widget.onNavigateTab?.call(3),
                   ),
                   const SizedBox(height: _gap),
 
-                  // Aktivitas Terbaru
                   _section(
                     s,
                     s.t('recent_activity'),
@@ -619,16 +643,15 @@ class _HomeContentState extends State<HomeContent> {
                   ),
                   const SizedBox(height: _gap),
 
-                  // Tips Ramah Lingkungan
                   _section(
                     s,
                     s.t('sustainability_tips'),
                     _buildTips(s),
                     padChild: false,
+                    onAction: _openAllArticles,
                   ),
                   const SizedBox(height: _gap),
 
-                  // Kategori Sampah
                   _section(
                     s,
                     s.t('waste_category'),
@@ -636,7 +659,6 @@ class _HomeContentState extends State<HomeContent> {
                   ),
                   const SizedBox(height: _gap),
 
-                  // Banner CTA Bawah
                   _px(_BottomBanner(lang: lang, onTap: _goScan)),
                 ],
               ),
@@ -646,10 +668,6 @@ class _HomeContentState extends State<HomeContent> {
       },
     );
   }
-
-  // ----------------------------------------------------------------
-  // HEADER
-  // ----------------------------------------------------------------
 
   Widget _headerIconButton({
     required Widget child,
@@ -669,137 +687,147 @@ class _HomeContentState extends State<HomeContent> {
     );
   }
 
-Widget _buildHeader(AppStrings s) {
-  return ListenableBuilder(
-    listenable: profileStore,
-    builder: (context, _) {
-      final imagePath = profileStore.imagePath;
+  Widget _buildHeader(AppStrings s) {
+    return ListenableBuilder(
+      listenable: profileStore,
+      builder: (context, _) {
+        final imagePath = profileStore.imagePath;
+        final hasImage = imagePath != null && imagePath.isNotEmpty;
 
-      return Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.mint,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: imagePath != null && imagePath.isNotEmpty
-                ? Image.file(
-                    File(imagePath),
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const Icon(
-                        Icons.person_rounded,
-                        color: AppColors.primaryGreen,
-                        size: 26,
-                      );
-                    },
-                  )
-                : const Icon(
-                    Icons.person_rounded,
-                    color: AppColors.primaryGreen,
-                    size: 26,
+        ImageProvider? profileImage;
+        if (hasImage) {
+          if (imagePath.startsWith('http://') ||
+              imagePath.startsWith('https://')) {
+            profileImage = NetworkImage(imagePath);
+          } else {
+            profileImage = FileImage(File(imagePath));
+          }
+        }
+
+        return Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Halo, ${profileStore.name}!',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: _kMutedText,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Halo, ${profileStore.name}!',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: _kMutedText,
-                    fontWeight: FontWeight.w500,
+                  const SizedBox(height: 2),
+                  Text(
+                    _greeting(s),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      color: _kDarkText,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _greeting(s),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    color: _kDarkText,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Tooltip(
-            message: 'Tanya Pilara',
-            child: _headerIconButton(
-              onTap: () {
-                showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) =>
-                      _ChatbotSheet(lang: appLanguage.value),
-                );
-              },
-              child: const Icon(
-                Icons.smart_toy_outlined,
-                color: AppColors.primaryGreen,
-                size: 22,
+                ],
               ),
             ),
-          ),
-
-          const SizedBox(width: 8),
-
-          _headerIconButton(
-            onTap: () {
-              showModalBottomSheet(
-                context: context,
-                backgroundColor: Colors.transparent,
-                builder: (context) => _NotificationSheet(s: s),
-              );
-            },
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                const Icon(
-                  Icons.notifications_none_rounded,
+            Tooltip(
+              message: 'Tanya Pilara',
+              child: _headerIconButton(
+                onTap: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (context) =>
+                        _ChatbotSheet(lang: appLanguage.value),
+                  );
+                },
+                child: const Icon(
+                  Icons.smart_toy_outlined,
                   color: AppColors.primaryGreen,
                   size: 22,
                 ),
-                Positioned(
-                  top: 10,
-                  right: 11,
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppColors.white,
-                        width: 1.5,
+              ),
+            ),
+            const SizedBox(width: 8),
+            _headerIconButton(
+              onTap: () {
+                showModalBottomSheet(
+                  context: context,
+                  backgroundColor: Colors.transparent,
+                  builder: (context) => _NotificationSheet(s: s),
+                );
+              },
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Icon(
+                    Icons.notifications_none_rounded,
+                    color: AppColors.primaryGreen,
+                    size: 22,
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 11,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.white,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      );
-    },
-  );
-}
-  // ----------------------------------------------------------------
-  // HERO CARD (poin + progress + statistik + tombol scan)
-  // ----------------------------------------------------------------
+            const SizedBox(width: 8),
+            Tooltip(
+              message: s.t('profile_tooltip'),
+              child: GestureDetector(
+                onTap: _openProfile,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.mint,
+                    border: Border.all(color: _kBorderColor, width: 1.5),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: profileImage != null
+                      ? Image(
+                          image: profileImage,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Icon(
+                              Icons.person_rounded,
+                              color: AppColors.primaryGreen,
+                              size: 24,
+                            );
+                          },
+                        )
+                      : const Icon(
+                          Icons.person_rounded,
+                          color: AppColors.primaryGreen,
+                          size: 24,
+                        ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _decorCircle(double size, double alpha) {
     return Container(
@@ -831,7 +859,6 @@ Widget _buildHeader(AppStrings s) {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Baris 1: poin + pill level
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -891,7 +918,6 @@ Widget _buildHeader(AppStrings s) {
                   ],
                 ),
                 const SizedBox(height: 10),
-                // Baris 2: progress bar + teks
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
@@ -913,7 +939,6 @@ Widget _buildHeader(AppStrings s) {
                   ),
                 ),
                 const SizedBox(height: 10),
-                // Baris 3: statistik inline
                 Wrap(
                   spacing: 16,
                   runSpacing: 4,
@@ -938,43 +963,8 @@ Widget _buildHeader(AppStrings s) {
     );
   }
 
-  // ----------------------------------------------------------------
-  // KOMUNITAS
-  // ----------------------------------------------------------------
-
   Widget _buildCommunity(AppStrings s) {
-    final events = <Widget>[
-      _CommunityCard(
-        title: s.t('ev1_title'),
-        location: s.t('ev1_loc'),
-        day: '30',
-        month: s.t('month_nov'),
-        going: '48 ${s.t('going')}',
-        type: _EventType.cleanup,
-        joinLabel: s.t('join_short'),
-        joinedLabel: s.t('joined'),
-      ),
-      _CommunityCard(
-        title: s.t('ev2_title'),
-        location: s.t('ev2_loc'),
-        day: '06',
-        month: s.t('month_dec'),
-        going: '126 ${s.t('going')}',
-        type: _EventType.workshop,
-        joinLabel: s.t('join_short'),
-        joinedLabel: s.t('joined'),
-      ),
-      _CommunityCard(
-        title: s.t('ev3_title'),
-        location: s.t('ev3_loc'),
-        day: '12',
-        month: s.t('month_dec'),
-        going: '32 ${s.t('going')}',
-        type: _EventType.bank,
-        joinLabel: s.t('join_short'),
-        joinedLabel: s.t('joined'),
-      ),
-    ];
+    final events = buildCommunityEvents(s);
 
     return SizedBox(
       height: 226,
@@ -988,10 +978,6 @@ Widget _buildHeader(AppStrings s) {
       ),
     );
   }
-
-  // ----------------------------------------------------------------
-  // AKTIVITAS TERBARU
-  // ----------------------------------------------------------------
 
   Widget _buildActivity(AppStrings s) {
     if (!_hasActivity) {
@@ -1034,43 +1020,24 @@ Widget _buildHeader(AppStrings s) {
     );
   }
 
-  // ----------------------------------------------------------------
-  // TIPS
-  // ----------------------------------------------------------------
-
   Widget _buildTips(AppStrings s) {
+    final articles = dummyArticles.take(5).toList();
+
     return SizedBox(
       height: 200,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: _hPad),
-        itemCount: 2,
+        itemCount: articles.length,
         separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
-          if (index == 0) {
-            return _ArticleCard(
-              title: s.t('article_food'),
-              imageUrl: _imgFood,
-              category: s.t('category_food'),
-              duration: s.t('duration_12'),
-            );
-          }
-          return _ArticleCard(
-            title: s.t('article_eco'),
-            imageUrl: _imgEcoLiving,
-            category: s.t('category_eco'),
-            duration: s.t('duration_5'),
-          );
+          return _ArticleCard(article: articles[index]);
         },
       ),
     );
   }
 }
-
-// ==================================================================
-// STATISTIK INLINE (kartu poin)
-// ==================================================================
 
 class _InlineStat extends StatelessWidget {
   final IconData icon;
@@ -1111,103 +1078,6 @@ class _InlineStat extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-// ==================================================================
-// SHORTCUT / FITUR (ringkas, 4 x 2 dalam satu kartu)
-// ==================================================================
-
-class _ShortcutItem {
-  final IconData icon;
-  final String label;
-  final Color bg;
-  final Color fg;
-  const _ShortcutItem(this.icon, this.label, this.bg, this.fg);
-}
-
-class _ShortcutGrid extends StatelessWidget {
-  final int lang;
-  const _ShortcutGrid({required this.lang});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppStrings(lang);
-
-    final items = <_ShortcutItem>[
-      _ShortcutItem(Icons.military_tech_rounded, s.t('level_badge'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.stars_rounded, s.t('how_to_earn'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.redeem_rounded, s.t('redeem'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.history_rounded, s.t('history'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.calculate_rounded, s.t('impact_calc'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.emoji_events_rounded, s.t('challenge'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.event_rounded, s.t('agenda'), AppColors.mint, AppColors.primaryGreen),
-      _ShortcutItem(Icons.menu_book_rounded, s.t('guide'), AppColors.mint, AppColors.primaryGreen),
-    ];
-
-    Widget row(List<_ShortcutItem> rowItems) => Row(
-          children: [
-            for (final item in rowItems) Expanded(child: _ShortcutCell(item: item)),
-          ],
-        );
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kBorderColor),
-      ),
-      child: Column(
-        children: [
-          row(items.sublist(0, 4)),
-          const SizedBox(height: 10),
-          row(items.sublist(4, 8)),
-        ],
-      ),
-    );
-  }
-}
-
-class _ShortcutCell extends StatelessWidget {
-  final _ShortcutItem item;
-  const _ShortcutCell({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () {},
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: item.bg,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(item.icon, color: item.fg, size: 22),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              item.label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: _kDarkText,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1291,7 +1161,6 @@ class _ChallengeCardState extends State<_ChallengeCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Foto cup kopi + overlay info
           SizedBox(
             height: 132,
             width: double.infinity,
@@ -1440,20 +1309,60 @@ class _Chip extends StatelessWidget {
 // KOMUNITAS (kartu event horizontal)
 // ==================================================================
 
-enum _EventType { cleanup, workshop, bank }
+enum EventType { cleanup, workshop, bank }
 
-class _CommunityCard extends StatefulWidget {
+/// Daftar event komunitas, dipakai di beranda dan halaman Komunitas.
+List<Widget> buildCommunityEvents(AppStrings s, {double width = 260}) {
+  return <Widget>[
+    CommunityCard(
+      title: s.t('ev1_title'),
+      location: s.t('ev1_loc'),
+      day: '30',
+      month: s.t('month_nov'),
+      going: '48 ${s.t('going')}',
+      type: EventType.cleanup,
+      width: width,
+      joinLabel: s.t('join_short'),
+      joinedLabel: s.t('joined'),
+    ),
+    CommunityCard(
+      title: s.t('ev2_title'),
+      location: s.t('ev2_loc'),
+      day: '06',
+      month: s.t('month_dec'),
+      going: '126 ${s.t('going')}',
+      type: EventType.workshop,
+      width: width,
+      joinLabel: s.t('join_short'),
+      joinedLabel: s.t('joined'),
+    ),
+    CommunityCard(
+      title: s.t('ev3_title'),
+      location: s.t('ev3_loc'),
+      day: '12',
+      month: s.t('month_dec'),
+      going: '32 ${s.t('going')}',
+      type: EventType.bank,
+      width: width,
+      joinLabel: s.t('join_short'),
+      joinedLabel: s.t('joined'),
+    ),
+  ];
+}
+
+class CommunityCard extends StatefulWidget {
   final String title;
   final String location;
   final String day;
   final String month;
   final String going;
-  final _EventType type;
-  final String? imageUrl; // foto dari penyelenggara; kosong = ilustrasi default
+  final EventType type;
+  final String? imageUrl;
+  final double width;
   final String joinLabel;
   final String joinedLabel;
 
-  const _CommunityCard({
+  const CommunityCard({
     required this.title,
     required this.location,
     required this.day,
@@ -1463,19 +1372,20 @@ class _CommunityCard extends StatefulWidget {
     required this.joinLabel,
     required this.joinedLabel,
     this.imageUrl,
+    this.width = 260,
   });
 
   @override
-  State<_CommunityCard> createState() => _CommunityCardState();
+  State<CommunityCard> createState() => CommunityCardState();
 }
 
-class _CommunityCardState extends State<_CommunityCard> {
+class CommunityCardState extends State<CommunityCard> {
   bool _joined = false;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 260,
+      width: widget.width,
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(20),
@@ -1605,10 +1515,8 @@ class _CommunityCardState extends State<_CommunityCard> {
   }
 }
 
-/// Cover event: foto penyelenggara bila ada, kalau tidak ilustrasi default
-/// sesuai jenis acara (bersih-bersih, workshop, bank sampah).
 class _EventCover extends StatelessWidget {
-  final _EventType type;
+  final EventType type;
   final String? imageUrl;
 
   const _EventCover({required this.type, this.imageUrl});
@@ -1623,7 +1531,7 @@ class _EventCover extends StatelessWidget {
     final IconData icon;
 
     switch (type) {
-      case _EventType.cleanup:
+      case EventType.cleanup:
         top = const Color(0xFFBFEBF2);
         bottom = const Color(0xFFE8F8F4);
         waveBack = const Color(0xFF7DD3CC);
@@ -1631,7 +1539,7 @@ class _EventCover extends StatelessWidget {
         iconColor = const Color(0xFF0E8A7B);
         icon = Icons.beach_access_rounded;
         break;
-      case _EventType.workshop:
+      case EventType.workshop:
         top = const Color(0xFFFFF1C9);
         bottom = const Color(0xFFF3F9DF);
         waveBack = const Color(0xFFB5E09C);
@@ -1639,7 +1547,7 @@ class _EventCover extends StatelessWidget {
         iconColor = const Color(0xFF2E8B57);
         icon = Icons.compost_rounded;
         break;
-      case _EventType.bank:
+      case EventType.bank:
         top = const Color(0xFFDCE8FF);
         bottom = const Color(0xFFEEF4FF);
         waveBack = const Color(0xFFABCBF6);
@@ -1718,7 +1626,6 @@ class _CoverPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // matahari / awan lembut
     canvas.drawCircle(
       Offset(w * 0.18, h * 0.3),
       h * 0.16,
@@ -2008,7 +1915,7 @@ class _ActivityRow extends StatelessWidget {
 }
 
 // ==================================================================
-// KATEGORI SAMPAH (tile horizontal ringkas)
+// KATEGORI SAMPAH
 // ==================================================================
 
 class _WasteItem {
@@ -2226,22 +2133,20 @@ class _BottomBanner extends StatelessWidget {
 }
 
 class _ArticleCard extends StatelessWidget {
-  final String title;
-  final String imageUrl;
-  final String category;
-  final String duration;
+  final Article article;
 
-  const _ArticleCard({
-    required this.title,
-    required this.imageUrl,
-    required this.category,
-    required this.duration,
-  });
+  const _ArticleCard({required this.article});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: () {},
+      onTap: () {
+        Navigator.pushNamed(
+          context,
+          AppRouter.articleDetail,
+          arguments: article,
+        );
+      },
       child: SizedBox(
         width: 220,
         child: Column(
@@ -2254,7 +2159,7 @@ class _ArticleCard extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(20),
                       child: Image.network(
-                        imageUrl,
+                        article.headerImage,
                         fit: BoxFit.cover,
                         loadingBuilder: (context, child, progress) {
                           if (progress == null) return child;
@@ -2302,15 +2207,13 @@ class _ArticleCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            category == 'Makanan' || category == 'Food'
-                                ? Icons.restaurant_rounded
-                                : Icons.home_rounded,
+                            article.icon,
                             size: 13,
                             color: AppColors.primaryGreen,
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '$category • $duration',
+                            '${article.category} • ${article.readTime}',
                             style: const TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
@@ -2326,9 +2229,9 @@ class _ArticleCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             SizedBox(
-              height: 40, // Tinggi tetap agar seragam (2 baris max)
+              height: 40, 
               child: Text(
-                title,
+                article.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -2347,7 +2250,7 @@ class _ArticleCard extends StatelessWidget {
 }
 
 // ==================================================================
-// CHATBOT & NOTIF SHEET (Tidak Berubah)
+// CHATBOT & NOTIF SHEET
 // ==================================================================
 
 class _ChatbotSheet extends StatefulWidget {

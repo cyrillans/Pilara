@@ -12,10 +12,10 @@ import '../routers/app_router.dart';
 // ============================================================
 
 class MockProgressStore extends ChangeNotifier {
-  int get completedTutorials => 3;
-  int get totalPoints => 1250;
-  int get currentLevel => 3;
-  int get streakDays => 5;
+  int get completedTutorials => 0;
+  int get totalPoints => 0;
+  int get currentLevel => 0;
+  int get streakDays => 0;
 }
 
 final mockProgressStore = MockProgressStore();
@@ -95,10 +95,31 @@ class ProfileScreen extends StatelessWidget {
       builder: (context, _) {
         return Scaffold(
           backgroundColor: bgColor,
+          appBar: AppBar(
+            backgroundColor: bgColor,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
+            leading: IconButton(
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: textColor,
+              ),
+              onPressed: () => Navigator.pop(context),
+            ),
+            title: const Text(
+              'Profil',
+              style: TextStyle(
+                color: textColor,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            centerTitle: false,
+          ),
           body: SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

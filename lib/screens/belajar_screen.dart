@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'dictionary_screen.dart';
+
 // ==================================================================
 // 1. MODEL & DATA
 // ==================================================================
@@ -454,6 +456,17 @@ class LearnScreen extends StatelessWidget {
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    child: _DictionaryEntry(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const DictionaryScreen()),
+                      ),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -493,6 +506,54 @@ class LearnScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _DictionaryEntry extends StatelessWidget {
+  final VoidCallback onTap;
+  const _DictionaryEntry({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: _line),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE6F4EB),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.book_rounded, color: _green, size: 22),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Kamus Sampah', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: _ink)),
+                    SizedBox(height: 2),
+                    Text('Cari arti istilah seputar sampah dan daur ulang.', style: TextStyle(fontSize: 12, color: _muted)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: _muted),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
