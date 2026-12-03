@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/theme/app_colors.dart';
 import '../models/pilah_location.dart';
 import '../services/pilara_api.dart';
+import 'deposit_screen.dart';
 
 // ==================================================================
 // TOKEN DESAIN
@@ -272,6 +273,19 @@ class _PilahScreenState extends State<PilahScreen> {
           : 'https://www.google.com/maps/search/?api=1&query=$dest',
     );
     await _launch(uri, 'Tidak bisa membuka Maps.');
+  }
+
+  Future<void> _openDepositForm() async {
+    final pointsAwarded = await Navigator.of(context).push<int>(
+      MaterialPageRoute(builder: (_) => const DepositScreen()),
+    );
+    if (!mounted || pointsAwarded == null) return;
+    final isEnglish = Localizations.localeOf(context).languageCode == 'en';
+    _snack(
+      isEnglish
+          ? 'Deposit recorded. +$pointsAwarded points'
+          : 'Setoran dicatat. +$pointsAwarded poin',
+    );
   }
 
   Future<void> _call(PilahLocation p) async {
@@ -691,6 +705,20 @@ class _PilahScreenState extends State<PilahScreen> {
             ),
             slivers: [
               SliverToBoxAdapter(child: _buildSheetHeader(places.length)),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  child: OutlinedButton.icon(
+                    onPressed: _openDepositForm,
+                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    label: Text(
+                      Localizations.localeOf(context).languageCode == 'en'
+                          ? 'Record a deposit'
+                          : 'Catat setoran',
+                    ),
+                  ),
+                ),
+              ),
               if (_user == null && !_loadingLocation)
                 SliverToBoxAdapter(child: _buildLocationPrompt()),
               if (_loadingPlaces)

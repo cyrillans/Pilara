@@ -2,11 +2,17 @@
 
 ## Firebase AI dan Google Sign-In
 
-Pilala memakai Firebase AI Logic untuk chat dan identifikasi foto. Login Google
-mengambil Firebase ID token, lalu menukarkannya ke backend Pilara untuk sesi API.
+Pilala memakai Firebase AI Logic dengan model `gemini-3.5-flash-lite` untuk chat
+dan identifikasi foto. Login Google mengambil Firebase ID token, lalu
+menukarkannya ke backend Pilara untuk sesi API.
 Android memakai konfigurasi Firebase lokal di `android/app/google-services.json`;
 file konfigurasi itu diabaikan Git dan tidak boleh dikirim sebagai pengganti
 kredensial server.
+
+Kamera utama dan foto yang dikirim ke Pilara Bot memakai layanan Gemini yang
+sama. Gambar kamera diputar sesuai orientasi, diperkecil maksimal 1024 piksel,
+dan dikirim sebagai JPEG. Riwayat tidak menyimpan skor confidence karena Gemini
+tidak memberikan skor tersebut pada respons klasifikasi ini.
 
 Gunakan project Firebase yang sama pada aplikasi dan backend. Aktifkan Google
 sebagai provider di Firebase Authentication, Firebase AI Logic untuk model yang
@@ -18,6 +24,26 @@ dan `JWT_SECRET` melalui environment runtime. Jangan masukkan kredensial Admin
 atau secret ke aplikasi Flutter. Konfigurasi `GoogleService-Info.plist` dan URL
 scheme OAuth untuk iOS/macOS belum tersedia di worktree ini; platform tersebut
 memerlukan konfigurasi Firebase tersendiri.
+
+## Poin dan level
+
+Scan AI baru yang berhasil memberi 1 poin. Menyelesaikan seluruh langkah sebuah
+materi belajar memberi 10 poin satu kali per materi. Level 1 dimulai pada 100
+poin dan setiap level berikutnya membutuhkan 100 poin tambahan tanpa batas
+maksimum. Poin hanya berlaku untuk aktivitas baru setelah aturan ini diterapkan;
+riwayat lama tidak dihitung ulang. Poin tantangan mingguan direncanakan sebesar
+25 setelah penyelesaian dapat diverifikasi oleh backend. Satu catatan setoran
+mandiri memberi 10 poin, terlepas dari jumlah material di dalamnya. Berat wajib
+dicatat untuk setiap material. Streak dihitung dari hari kalender lokal dengan
+setidaknya satu setoran; satu setoran hanya dihitung sekali per hari.
+Beranda menampilkan jumlah setoran, total berat, dan estimasi CO₂e. Estimasi
+memakai faktor EPA WARM sebagai materi edukasi, bukan dampak terverifikasi;
+setoran dilaporkan sendiri dan tidak diverifikasi.
+
+Sakelar notifikasi di Profil mengatur pengingat agenda lokal pada perangkat.
+Izin notifikasi sistem diperlukan untuk mengaktifkan atau menjadwalkan pengingat.
+Menu Email & Akun menampilkan email login yang terdaftar dan menyediakan aksi
+salin; perubahan alamat email atau kata sandi belum didukung.
 
 ## Menjalankan lokal
 

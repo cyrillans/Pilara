@@ -11,8 +11,10 @@ import 'profile_screen.dart';
 import 'pilah_screen.dart';
 import 'belajar_screen.dart';
 import 'agenda_screen.dart';
+import 'deposit_screen.dart';
 import 'guide_screen.dart';
 import 'impact_calculator_screen.dart';
+import 'points_guide_screen.dart';
 import 'riwayat_screen.dart';
 import 'weekly_challenge_screen.dart';
 
@@ -46,8 +48,8 @@ class AppStrings {
       'sustainability_tips': 'Tips Ramah Lingkungan',
       'show_all': 'Lihat semua',
       'waste_category': 'Kategori Sampah',
-      'recycled': 'Daur Ulang',
-      'co2_saved': 'CO₂ Dihemat',
+      'recycled': 'Setoran',
+      'co2_saved': 'Estimasi CO₂e',
       'points': 'Poin',
       'article_food': 'Dari Kebun ke Meja: Belanja Minim Sampah',
       'article_eco': 'Tips Rumah Ramah Lingkungan',
@@ -69,8 +71,9 @@ class AppStrings {
       'impact_calc': 'Kalkulator',
       'challenge': 'Challenge',
       'agenda': 'Agenda',
+      'deposit_shortcut': 'Setor',
       'guide': 'Panduan',
-      'progress_level': '100 poin lagi menuju Level 1',
+      'progress_level': 'Level 1 dimulai dari 100 poin',
       'scan_first': 'Scan Sampah',
       'waste_organic': 'Organik',
       'waste_inorganic': 'Anorganik',
@@ -112,8 +115,8 @@ class AppStrings {
       'sustainability_tips': 'Sustainability Tips',
       'show_all': 'Show all',
       'waste_category': 'Waste Category',
-      'recycled': 'Recycled',
-      'co2_saved': 'CO₂ Saved',
+      'recycled': 'Deposits',
+      'co2_saved': 'Estimated CO₂e',
       'points': 'Points',
       'article_food': 'From Farm to Fork: Zero-Waste Shopping',
       'article_eco': 'Eco-Friendly Home Hacks',
@@ -135,8 +138,9 @@ class AppStrings {
       'impact_calc': 'Calculator',
       'challenge': 'Challenge',
       'agenda': 'Agenda',
+      'deposit_shortcut': 'Deposit',
       'guide': 'Guide',
-      'progress_level': '100 points to Level 1',
+      'progress_level': 'Level 1 starts at 100 points',
       'scan_first': 'Scan Waste',
       'waste_organic': 'Organic',
       'waste_inorganic': 'Inorganic',
@@ -186,6 +190,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int currentIndex = 0;
+  int _profileRefreshRevision = 0;
   final _homeKey = GlobalKey<_HomeContentState>();
 
   void _goTo(int index) {
@@ -193,16 +198,19 @@ class _HomeScreenState extends State<HomeScreen> {
       _homeKey.currentState?._loadDashboard();
       _homeKey.currentState?._loadEvents();
     }
+    if (index == 4 && currentIndex != 4) {
+      _profileRefreshRevision++;
+    }
     setState(() => currentIndex = index);
   }
 
-  late final List<Widget> pages = [
-    HomeContent(key: _homeKey, onNavigateTab: _goTo),
-    const CameraScreen(),
-    const PilahScreen(),
-    const LearnScreen(),
-    const ProfileScreen(),
-  ];
+  List<Widget> get pages => [
+        HomeContent(key: _homeKey, onNavigateTab: _goTo),
+        const CameraScreen(),
+        const PilahScreen(),
+        const LearnScreen(),
+        ProfileScreen(refreshRevision: _profileRefreshRevision),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -824,7 +832,16 @@ class _HomeContentState extends State<HomeContent> {
   }
 
   Widget _buildHeroCard(AppStrings s) {
-    final points = _activitySummary?.totalPoints ?? 0;
+    final summary = _activitySummary;
+    final points = summary?.totalPoints ?? 0;
+    final levelLabel = summary == null
+        ? '${s.t('level_badge')} —'
+        : '${s.t('level_badge')} ${summary.level}';
+    final levelProgress = summary == null
+        ? (appLanguage.value == 0 ? 'Memuat level...' : 'Loading level...')
+        : appLanguage.value == 0
+            ? '${summary.pointsToNextLevel} poin lagi menuju Level ${summary.nextLevel}'
+            : '${summary.pointsToNextLevel} points to Level ${summary.nextLevel}';
 
     return Container(
       decoration: BoxDecoration(
@@ -888,7 +905,7 @@ class _HomeContentState extends State<HomeContent> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '${s.t('level_badge')} —',
+                            levelLabel,
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -901,11 +918,8 @@ class _HomeContentState extends State<HomeContent> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const SizedBox(height: 10),
                 Text(
-                  appLanguage.value == 0
-                      ? 'Level belum tersedia'
-                      : 'Level is not available yet',
+                  levelProgress,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
@@ -920,12 +934,17 @@ class _HomeContentState extends State<HomeContent> {
                   children: [
                     _InlineStat(
                       icon: Icons.recycling_rounded,
-                      value: '—',
+                      value: summary == null
+                          ? '—'
+                          : '${summary.depositedCount} • '
+                              '${summary.depositedWeightKg.toStringAsFixed(2)} kg',
                       label: s.t('recycled'),
                     ),
                     _InlineStat(
                       icon: Icons.eco_rounded,
-                      value: '—',
+                      value: summary == null
+                          ? '—'
+                          : '${summary.estimatedCo2eKg.toStringAsFixed(2)} kg',
                       label: s.t('co2_saved'),
                     ),
                   ],
@@ -1174,9 +1193,19 @@ class _ShortcutGrid extends StatelessWidget {
 
     final items = <_ShortcutItem>[
       _ShortcutItem(Icons.military_tech_rounded, s.t('level_badge'),
-          AppColors.mint, AppColors.primaryGreen),
+          AppColors.mint, AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PointsGuideScreen(),
+                ),
+              )),
       _ShortcutItem(Icons.stars_rounded, s.t('how_to_earn'), AppColors.mint,
-          AppColors.primaryGreen),
+          AppColors.primaryGreen,
+          onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PointsGuideScreen(),
+                ),
+              )),
       _ShortcutItem(Icons.history_rounded, s.t('history'), AppColors.mint,
           AppColors.primaryGreen,
           onTap: () => Navigator.of(context).push(
@@ -1212,6 +1241,17 @@ class _ShortcutGrid extends StatelessWidget {
                   builder: (_) => const GuideScreen(),
                 ),
               )),
+      _ShortcutItem(
+        Icons.local_shipping_rounded,
+        s.t('deposit_shortcut'),
+        AppColors.mint,
+        AppColors.primaryGreen,
+        onTap: () => Navigator.of(context).push<int>(
+          MaterialPageRoute<int>(
+            builder: (_) => const DepositScreen(),
+          ),
+        ),
+      ),
     ];
 
     Widget row(List<_ShortcutItem> rowItems) => Row(
@@ -1740,6 +1780,7 @@ class _WasteItem {
   final String image;
   final String title;
   final String subtitle;
+  final String detail;
   final IconData icon;
   final Color bg;
   final Color fg;
@@ -1748,6 +1789,7 @@ class _WasteItem {
     required this.image,
     required this.title,
     required this.subtitle,
+    required this.detail,
     required this.icon,
     required this.bg,
     required this.fg,
@@ -1767,6 +1809,9 @@ class _WasteCategoryGrid extends StatelessWidget {
         image: 'assets/images/organik.jpg',
         title: s.t('waste_organic'),
         subtitle: s.t('waste_organic_sub'),
+        detail: lang == 0
+            ? 'Sampah organik berasal dari sisa makanan, kulit buah dan sayur, daun, ranting, serta bahan alami lain yang dapat terurai. Pisahkan dari plastik atau limbah berbahaya, lalu gunakan untuk kompos, eco-enzyme, atau pengolahan maggot jika tersedia. Sampah organik basah sebaiknya dibungkus dengan bahan yang dapat terurai dan dibawa ke fasilitas pengelolaan terdekat.'
+            : 'Organic waste comes from food scraps, fruit and vegetable peels, leaves, twigs, and other natural materials that can decompose. Keep it separate from plastic or hazardous waste, then use it for compost, eco-enzyme, or maggot processing when available. Store wet organic waste in a suitable container and take it to a nearby local facility.',
         icon: Icons.eco_rounded,
         bg: AppColors.mint,
         fg: AppColors.primaryGreen,
@@ -1775,6 +1820,9 @@ class _WasteCategoryGrid extends StatelessWidget {
         image: 'assets/images/anorganik.jpg',
         title: s.t('waste_inorganic'),
         subtitle: s.t('waste_inorganic_sub'),
+        detail: lang == 0
+            ? 'Sampah anorganik meliputi plastik, kertas, kaca, kaleng, karton, dan logam yang dapat dipilah kembali. Bilas wadah bekas, lepaskan sisa makanan, keringkan, lalu kumpulkan menurut jenisnya untuk dijual atau disetor ke bank sampah. Hindari memasukkan kaca pecah, beling tajam, atau kemasan yang tercampur limbah berbahaya ke tempat daur ulang biasa.'
+            : 'Inorganic waste includes plastic, paper, glass, cans, cardboard, and metal that can be sorted again. Rinse containers, remove food residue, dry them, and separate items by type before sending them to a waste bank or recycler. Do not place broken glass, sharp objects, or packaging contaminated with hazardous waste in normal recycling bins.',
         icon: Icons.recycling_rounded,
         bg: _kBlueBg,
         fg: _kBlueFg,
@@ -1783,6 +1831,9 @@ class _WasteCategoryGrid extends StatelessWidget {
         image: 'assets/images/sampah_b3.jpg',
         title: s.t('waste_b3'),
         subtitle: s.t('waste_b3_sub'),
+        detail: lang == 0
+            ? 'B3 adalah limbah dengan sifat berbahaya atau spesial, termasuk baterai bekas, lampu fluoresen, pestisida, cat, alat medis tajam, dan obat kedaluwarsa. Jangan dibakar, dibuang ke tanah atau saluran air, atau dibuang bersama sampah rumah tangga biasa. Simpan dalam wadah terpisah yang aman dan serahkan ke fasilitas pengelolaan B3 atau layanan pengambilan resmi.'
+            : 'Hazardous waste includes batteries, fluorescent lamps, pesticides, paint, sharps, and expired medicine. Do not burn it or dispose of it in soil, drains, or regular household bins. Store it separately in a safe container and take it to an authorized hazardous-waste facility or collection service.',
         icon: Icons.warning_amber_rounded,
         bg: _kRoseBg,
         fg: _kRoseFg,
@@ -1791,6 +1842,9 @@ class _WasteCategoryGrid extends StatelessWidget {
         image: 'assets/images/sampah_lainnya.jpg',
         title: s.t('waste_other'),
         subtitle: s.t('waste_other_sub'),
+        detail: lang == 0
+            ? 'Kategori residu mencakup benda yang sulit dikomposkan atau didaur ulang, misalnya popok bekas, tisu kotor, styrofoam tercampur, dan produk sekali pakai yang terkontaminasi. Kosongkan isi berpotensi berbahaya jika aman, bungkus rapat, lalu ikuti aturan pengelolaan sampah kota setempat. Kurangi pemakaian sekali pakai dan pilih produk yang dapat digunakan kembali.'
+            : 'Residual waste includes items that are difficult to compost or recycle, such as used diapers, dirty tissues, contaminated foam packaging, and disposable products. Empty any safe residues, wrap the waste securely, and follow local municipal waste rules. Reduce disposable products and choose reusable alternatives when possible.',
         icon: Icons.delete_outline_rounded,
         bg: _kGreyBg,
         fg: _kMutedText,
@@ -1827,55 +1881,162 @@ class _WasteCategory extends StatelessWidget {
         side: const BorderSide(color: _kBorderColor),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(9),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 52,
-                height: 52,
-                child: Image.asset(
-                  item.image,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    color: item.bg,
-                    alignment: Alignment.center,
-                    child: Icon(item.icon, color: item.fg, size: 26),
+      child: InkWell(
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => _WasteCategoryDetail(item: item),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: Image.asset(
+                    item.image,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      color: item.bg,
+                      alignment: Alignment.center,
+                      child: Icon(item.icon, color: item.fg, size: 26),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: _kDarkText,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: _kDarkText,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      height: 1.2,
-                      color: _kMutedText,
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        height: 1.2,
+                        color: _kMutedText,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WasteCategoryDetail extends StatelessWidget {
+  final _WasteItem item;
+
+  const _WasteCategoryDetail({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.55,
+      minChildSize: 0.35,
+      maxChildSize: 0.85,
+      expand: false,
+      builder: (context, scrollController) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: ListView(
+          controller: scrollController,
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: _kBorderColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: item.bg,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(item.icon, color: item.fg, size: 28),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: _kDarkText,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.subtitle,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: _kMutedText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(
+              item.detail,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.55,
+                color: _kDarkText,
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              style: FilledButton.styleFrom(
+                backgroundColor: item.fg,
+                foregroundColor: AppColors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: const Text('Mengerti'),
             ),
           ],
         ),

@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/localization/app_strings.dart';
 import '../routers/app_router.dart';
+import '../services/agenda_reminder_service.dart';
 import '../services/app_preferences.dart';
 import '../services/google_auth_service.dart';
 import '../services/pilara_api.dart';
 import '../widgets/user_avatar.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({
+    super.key,
+    this.refreshRevision = 0,
+  });
+
+  final int refreshRevision;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -18,7 +25,8 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   static const _maxAvatarBytes = 512 * 1024;
   final ImagePicker _imagePicker = ImagePicker();
-  bool _notificationEnabled = true;
+  bool _notificationEnabled = AppPreferences.instance.notificationsEnabled;
+  bool _isUpdatingNotifications = false;
   bool _isUploadingAvatar = false;
   AppUser? _user;
   ActivitySummary? _activitySummary;
@@ -28,6 +36,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _loadProfile();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshRevision != widget.refreshRevision) {
+      _loadProfile();
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -41,7 +57,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _user = results[0] as AppUser;
         _activitySummary = results[1] as ActivitySummary;
       });
-    } catch (error) {
+    } on Exception catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -314,7 +330,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Expanded(
                 child: _profileStat(
                   icon: Icons.workspace_premium_rounded,
-                  value: '${_strings.t('level')} —',
+                  value: _activitySummary == null
+                      ? '${_strings.t('level')} —'
+                      : '${_strings.t('level')} ${_activitySummary!.level}',
                   label: _strings.t('level'),
                 ),
               ),
@@ -326,7 +344,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Expanded(
                 child: _profileStat(
                   icon: Icons.local_fire_department_rounded,
-                  value: '—',
+                  value: _activitySummary == null
+                      ? '—'
+                      : '${_activitySummary!.currentDepositStreak}',
                   label: _strings.t('streak'),
                 ),
               ),
@@ -483,20 +503,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           iconColor: const Color(0xFF4A78B8),
           title: _strings.t('email_account'),
           subtitle: _strings.t('login_info'),
-          onTap: () {
-            _showComingSoon(_strings.t('email_account'));
-          },
-        ),
-        _buildDivider(),
-        _buildMenuItem(
-          icon: Icons.location_on_outlined,
-          iconBackground: const Color(0xFFFFF1E3),
-          iconColor: const Color(0xFFE38A25),
-          title: _strings.t('dropoff_location'),
-          subtitle: _strings.t('manage_dropoff'),
-          onTap: () {
-            _showComingSoon(_strings.t('dropoff_location'));
-          },
+          onTap: _showAccountInfo,
         ),
       ],
     );
@@ -687,11 +694,103 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Switch.adaptive(
             value: _notificationEnabled,
             activeTrackColor: Theme.of(context).colorScheme.primary,
-            onChanged: (value) {
-              setState(() {
-                _notificationEnabled = value;
-              });
+            onChanged:
+                _isUpdatingNotifications ? null : _setNotificationsEnabled,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setNotificationsEnabled(bool enabled) async {
+    setState(() => _isUpdatingNotifications = true);
+    try {
+      if (enabled) {
+        final hasPermission =
+            await AgendaReminderService.instance.requestPermission();
+        if (!hasPermission) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(_strings.t('notification_permission_required')),
+              ),
+            );
+          }
+          return;
+        }
+        final agendaItems = await PilaraApi.instance.agendaItems();
+        await AgendaReminderService.instance.sync(
+          agendaItems,
+          canSchedule: true,
+        );
+      } else {
+        await AgendaReminderService.instance.cancelAll();
+      }
+
+      await AppPreferences.instance.setNotificationsEnabled(enabled);
+      if (mounted) setState(() => _notificationEnabled = enabled);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${_strings.t('notification_update_failed')}: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUpdatingNotifications = false);
+    }
+  }
+
+  Future<void> _showAccountInfo() async {
+    final user = _user;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_strings.t('profile_not_loaded'))),
+      );
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_strings.t('email_account')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_strings.t('registered_email')),
+            const SizedBox(height: 8),
+            SelectableText(
+              user.email,
+              style: Theme.of(dialogContext).textTheme.titleMedium,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              try {
+                await Clipboard.setData(ClipboardData(text: user.email));
+                if (!mounted || !dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(_strings.t('email_copied'))),
+                );
+              } catch (error) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text('${_strings.t('copy_email_failed')}: $error'),
+                  ),
+                );
+              }
             },
+            icon: const Icon(Icons.copy_rounded),
+            label: Text(_strings.t('copy_email')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_strings.t('close')),
           ),
         ],
       ),

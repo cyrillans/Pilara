@@ -1,0 +1,1000 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:bcrypt/bcrypt.dart';
+import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'package:shelf/shelf.dart';
+import 'package:shelf_router/shelf_router.dart';
+
+import 'models.dart';
+
+const _wasteTypes = {'Organik', 'Anorganik', 'B3', 'Lainnya'};
+final _eventIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+final _tutorialIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+// Keep these counts aligned with the tutorial catalog in the Flutter app.
+const _tutorialStepCounts = {
+  't1': 6,
+  't2': 6,
+  't3': 6,
+  't4': 6,
+  't5': 5,
+  't6': 6,
+  't7': 5,
+  't8': 4,
+  't9': 5,
+  't10': 4,
+};
+final _agendaItemIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+final _zonedDateTimePattern = RegExp(
+  r'(?:Z|[+-]\d{2}:\d{2})$',
+  caseSensitive: false,
+);
+const _jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+const _maxAvatarBytes = 512 * 1024;
+const _maxAvatarRequestBytes = ((_maxAvatarBytes + 2) ~/ 3) * 4 + 1024;
+const _maxReminderMinutesBefore = 7 * 24 * 60;
+
+Handler createApp({
+  required PilaraRepository repository,
+  required String tokenSecret,
+  required GoogleIdentityVerifier googleIdentityVerifier,
+  Set<String> allowedOrigins = const {},
+}) {
+  final router = Router()
+    ..get('/api/health', (request) => _healthHandler(request, repository))
+    ..post(
+      '/api/auth/register',
+      (request) => _register(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/auth/login',
+      (request) => _login(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/auth/google',
+      (request) => _googleLogin(
+        request,
+        repository,
+        tokenSecret,
+        googleIdentityVerifier,
+      ),
+    )
+    ..patch(
+      '/api/auth/me',
+      (request) => _updateCurrentUser(request, repository, tokenSecret),
+    )
+    ..get(
+      '/api/auth/me',
+      (request) => _currentUser(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/me/avatar',
+      (request) => _updateCurrentUserAvatar(request, repository, tokenSecret),
+    )
+    ..get('/api/articles', (request) => _articles(request, repository))
+    ..get('/api/waste-points', (request) => _wastePoints(request, repository))
+    ..get(
+      '/api/me/activities',
+      (request) => _activities(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/me/activities',
+      (request) => _createActivity(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/me/deposits',
+      (request) => _createDeposit(request, repository, tokenSecret),
+    )
+    ..get(
+      '/api/me/tutorial-progress',
+      (request) => _tutorialProgress(request, repository, tokenSecret),
+    )
+    ..put(
+      '/api/me/tutorial-progress/<tutorialId>',
+      (request, tutorialId) =>
+          _saveTutorialProgress(request, repository, tokenSecret, tutorialId),
+    )
+    ..delete(
+      '/api/me/tutorial-progress/<tutorialId>',
+      (request, tutorialId) =>
+          _deleteTutorialProgress(request, repository, tokenSecret, tutorialId),
+    )
+    ..get(
+      '/api/me/events',
+      (request) => _events(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/me/events/<eventId>/registration',
+      (request, eventId) =>
+          _joinEvent(request, repository, tokenSecret, eventId),
+    )
+    ..delete(
+      '/api/me/events/<eventId>/registration',
+      (request, eventId) =>
+          _leaveEvent(request, repository, tokenSecret, eventId),
+    )
+    ..get(
+      '/api/me/agenda',
+      (request) => _agendaItems(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/me/agenda',
+      (request) => _createAgendaItem(request, repository, tokenSecret),
+    )
+    ..put(
+      '/api/me/agenda/<agendaItemId>',
+      (request, agendaItemId) =>
+          _updateAgendaItem(request, repository, tokenSecret, agendaItemId),
+    )
+    ..delete(
+      '/api/me/agenda/<agendaItemId>',
+      (request, agendaItemId) =>
+          _deleteAgendaItem(request, repository, tokenSecret, agendaItemId),
+    );
+
+  return Pipeline()
+      .addMiddleware(_corsMiddleware(allowedOrigins))
+      .addHandler(router.call);
+}
+
+Future<Response> _healthHandler(
+  Request request,
+  PilaraRepository repository,
+) async {
+  await repository.ping();
+  return _jsonResponse(200, {'status': 'ok'});
+}
+
+Future<Response> _register(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final name = body['name'];
+  final email = body['email'];
+  final password = body['password'];
+  if (name is! String || email is! String || password is! String) {
+    return _badRequest();
+  }
+
+  final normalizedName = name.trim();
+  final normalizedEmail = email.trim().toLowerCase();
+  if (normalizedName.isEmpty || normalizedName.length > 80) {
+    return _error(
+      400,
+      'invalid_name',
+      'Nama harus berisi 1 sampai 80 karakter.',
+    );
+  }
+  if (!_isEmail(normalizedEmail)) {
+    return _error(400, 'invalid_email', 'Alamat email tidak valid.');
+  }
+  if (password.length < 8 || utf8.encode(password).length > 72) {
+    return _error(
+      400,
+      'invalid_password',
+      'Password harus berisi 8 sampai 72 karakter.',
+    );
+  }
+  if (await repository.findUserByEmail(normalizedEmail) != null) {
+    return _error(409, 'email_exists', 'Email sudah terdaftar.');
+  }
+
+  final user = await repository.createUser(
+    name: normalizedName,
+    email: normalizedEmail,
+    passwordHash: BCrypt.hashpw(password, BCrypt.gensalt(logRounds: 12)),
+  );
+  if (user == null) {
+    return _error(409, 'email_exists', 'Email sudah terdaftar.');
+  }
+  return _jsonResponse(201, {
+    'token': _issueToken(user, tokenSecret),
+    'user': user.toJson(),
+  });
+}
+
+Future<Response> _login(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final email = body['email'];
+  final password = body['password'];
+  if (email is! String || password is! String) return _badRequest();
+
+  final normalizedEmail = email.trim().toLowerCase();
+  final passwordHash = await repository.findPasswordHash(normalizedEmail);
+  final user = await repository.findUserByEmail(normalizedEmail);
+  if (passwordHash == null ||
+      user == null ||
+      !BCrypt.checkpw(password, passwordHash)) {
+    return _error(401, 'invalid_credentials', 'Email atau password salah.');
+  }
+  return _jsonResponse(200, {
+    'token': _issueToken(user, tokenSecret),
+    'user': user.toJson(),
+  });
+}
+
+Future<Response> _googleLogin(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  GoogleIdentityVerifier verifyGoogleIdentity,
+) async {
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  final idToken = body['idToken'];
+  if (idToken is! String || idToken.trim().isEmpty) return _badRequest();
+
+  final identity = await verifyGoogleIdentity(idToken);
+  if (identity == null) {
+    return _error(
+      401,
+      'invalid_google_token',
+      'Token Google tidak valid atau email belum terverifikasi.',
+    );
+  }
+
+  final email = identity.email.trim().toLowerCase();
+  if (!_isEmail(email)) {
+    return _error(401, 'invalid_google_token', 'Email Google tidak valid.');
+  }
+
+  var user = await repository.findUserByEmail(email);
+  if (user == null) {
+    final name = identity.name.trim();
+    user = await repository.createUser(
+      name: name.isEmpty ? email.split('@').first : name,
+      email: email,
+      passwordHash: null,
+    );
+    user ??= await repository.findUserByEmail(email);
+  }
+  if (user == null) {
+    return _error(500, 'account_creation_failed', 'Akun Pilara gagal dibuat.');
+  }
+
+  return _jsonResponse(200, {
+    'token': _issueToken(user, tokenSecret),
+    'user': user.toJson(),
+  });
+}
+
+Future<Response> _currentUser(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final user = await repository.findUserById(userId);
+  if (user == null) return _unauthorized();
+  return _jsonResponse(200, {'user': user.toJson()});
+}
+
+Future<Response> _updateCurrentUser(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  final name = body['name'];
+  final bio = body['bio'];
+  if (name is! String || bio is! String) return _badRequest();
+
+  final normalizedName = name.trim();
+  final normalizedBio = bio.trim();
+  if (normalizedName.isEmpty || normalizedName.length > 80) {
+    return _error(
+      400,
+      'invalid_name',
+      'Nama harus berisi 1 sampai 80 karakter.',
+    );
+  }
+  if (normalizedBio.length > 280) {
+    return _error(400, 'invalid_bio', 'Bio maksimal 280 karakter.');
+  }
+
+  final user = await repository.updateUserProfile(
+    userId: userId,
+    name: normalizedName,
+    bio: normalizedBio,
+  );
+  if (user == null) return _unauthorized();
+  return _jsonResponse(200, {'user': user.toJson()});
+}
+
+Future<Response> _updateCurrentUserAvatar(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+
+  Map<String, dynamic>? body;
+  try {
+    body = await _readJson(request, maxBytes: _maxAvatarRequestBytes);
+  } on _RequestTooLarge {
+    return _error(413, 'avatar_too_large', 'Ukuran foto maksimal 512 KB.');
+  }
+  if (body == null) return _badRequest();
+
+  final imageBase64 = body['imageBase64'];
+  final contentType = body['contentType'];
+  if (imageBase64 is! String || contentType is! String) {
+    return _badRequest();
+  }
+  if (contentType != 'image/jpeg') {
+    return _error(
+      415,
+      'unsupported_avatar_type',
+      'Foto profil harus berformat JPEG.',
+    );
+  }
+  if (imageBase64.length > ((_maxAvatarBytes + 2) ~/ 3) * 4) {
+    return _error(413, 'avatar_too_large', 'Ukuran foto maksimal 512 KB.');
+  }
+
+  late final Uint8List imageBytes;
+  try {
+    imageBytes = base64Decode(imageBase64);
+  } on FormatException {
+    return _badRequest();
+  }
+  if (imageBytes.length > _maxAvatarBytes) {
+    return _error(413, 'avatar_too_large', 'Ukuran foto maksimal 512 KB.');
+  }
+  if (!_isJpeg(imageBytes)) {
+    return _error(
+      415,
+      'unsupported_avatar_type',
+      'File yang dipilih bukan foto JPEG yang valid.',
+    );
+  }
+
+  final user = await repository.updateUserAvatar(
+    userId: userId,
+    imageBytes: imageBytes,
+    contentType: contentType,
+  );
+  if (user == null) return _unauthorized();
+  return _jsonResponse(200, {'user': user.toJson()});
+}
+
+Future<Response> _articles(Request request, PilaraRepository repository) async {
+  return _jsonResponse(200, {'articles': await repository.listArticles()});
+}
+
+Future<Response> _wastePoints(
+  Request request,
+  PilaraRepository repository,
+) async {
+  return _jsonResponse(200, {
+    'wastePoints': await repository.listWastePoints(),
+  });
+}
+
+Future<Response> _activities(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+
+  DateTime? from;
+  DateTime? until;
+  final offsetParameter = request.url.queryParameters['timezoneOffsetMinutes'];
+  final offsetMinutes = offsetParameter == null
+      ? 0
+      : int.tryParse(offsetParameter);
+  if (offsetMinutes == null || offsetMinutes < -840 || offsetMinutes > 840) {
+    return _error(
+      400,
+      'invalid_timezone_offset',
+      'Offset zona waktu harus antara -840 dan 840 menit.',
+    );
+  }
+  final month = request.url.queryParameters['month'];
+  if (month != null) {
+    final match = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(month);
+    if (match == null) {
+      return _error(400, 'invalid_month', 'Gunakan format bulan YYYY-MM.');
+    }
+    final year = int.parse(match[1]!);
+    final monthNumber = int.parse(match[2]!);
+    if (monthNumber < 1 || monthNumber > 12) {
+      return _error(400, 'invalid_month', 'Bulan harus antara 01 dan 12.');
+    }
+    final offset = Duration(minutes: offsetMinutes);
+    from = DateTime.utc(year, monthNumber).subtract(offset);
+    until = DateTime.utc(year, monthNumber + 1).subtract(offset);
+  }
+
+  final activities = await repository.listActivities(
+    userId: userId,
+    from: from,
+    until: until,
+  );
+  final allActivities = month == null
+      ? activities
+      : await repository.listActivities(userId: userId);
+  final totalPoints = activities.fold<int>(
+    0,
+    (sum, activity) => sum + (activity['points'] as int),
+  );
+  final deposits = activities
+      .where((activity) => activity['category'] == 'Disetor')
+      .toList();
+  return _jsonResponse(200, {
+    'activities': activities,
+    'summary': {
+      'totalPoints': totalPoints,
+      'totalActivities': activities.length,
+      'sortedCount': activities
+          .where((item) => item['category'] == 'Dipilah')
+          .length,
+      'depositedCount': deposits.length,
+      'depositedWeightKg': deposits.fold<double>(
+        0,
+        (sum, activity) => sum + _optionalNumber(activity['weightKg']),
+      ),
+      'estimatedCo2eKg': deposits.fold<double>(
+        0,
+        (sum, activity) => sum + _optionalNumber(activity['estimatedCo2eKg']),
+      ),
+      'currentDepositStreak': calculateDepositStreak(
+        depositTimes: allActivities
+            .where((activity) => activity['category'] == 'Disetor')
+            .map(
+              (activity) => DateTime.parse(activity['occurredAt']! as String),
+            ),
+        now: DateTime.now(),
+        timezoneOffsetMinutes: offsetMinutes,
+      ),
+    },
+  });
+}
+
+Future<Response> _createDeposit(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final input = body['materials'];
+  if (input is! List || input.isEmpty || input.length > maxDepositMaterials) {
+    return _error(
+      400,
+      'invalid_deposit_materials',
+      'Setoran harus berisi 1 sampai $maxDepositMaterials jenis material.',
+    );
+  }
+
+  final materials = <DepositMaterial>[];
+  final selectedMaterials = <String>{};
+  for (final item in input) {
+    if (item is! Map) {
+      return _error(
+        400,
+        'invalid_deposit_material',
+        'Setiap material harus berupa objek material dan berat.',
+      );
+    }
+    final material = item['material'];
+    final weightKg = item['weightKg'];
+    if (material is! String ||
+        !depositCo2eFactorsKgPerKg.containsKey(material) ||
+        !selectedMaterials.add(material)) {
+      return _error(
+        400,
+        'invalid_deposit_material',
+        'Jenis material tidak dikenal atau dicantumkan lebih dari sekali.',
+      );
+    }
+    if (weightKg is! num ||
+        !weightKg.isFinite ||
+        weightKg <= 0 ||
+        weightKg > maxDepositWeightKg) {
+      return _error(
+        400,
+        'invalid_deposit_weight',
+        'Berat setiap material harus lebih dari 0 dan paling banyak '
+            '$maxDepositWeightKg kg.',
+      );
+    }
+    materials.add(
+      DepositMaterial(material: material, weightKg: weightKg.toDouble()),
+    );
+  }
+
+  final activity = await repository.createDeposit(
+    userId: userId,
+    deposit: Deposit(materials: materials, occurredAt: DateTime.now().toUtc()),
+  );
+  return _jsonResponse(201, {
+    'activity': activity,
+    'pointsAwarded': pointsPerDeposit,
+  });
+}
+
+double _optionalNumber(Object? value) {
+  if (value == null) return 0;
+  if (value is! num) {
+    throw StateError('Activity summary values must be numeric.');
+  }
+  return value.toDouble();
+}
+
+Future<Response> _createActivity(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final wasteType = body['wasteType'];
+  final confidence = body['confidence'];
+  if (wasteType is! String || !_wasteTypes.contains(wasteType)) {
+    return _error(400, 'invalid_waste_type', 'Kategori sampah tidak dikenal.');
+  }
+  double? parsedConfidence;
+  if (confidence != null) {
+    if (confidence is! num ||
+        !confidence.isFinite ||
+        confidence < 0 ||
+        confidence > 1) {
+      return _error(
+        400,
+        'invalid_confidence',
+        'Confidence harus bernilai 0 sampai 1.',
+      );
+    }
+    parsedConfidence = confidence.toDouble();
+  }
+
+  final activity = await repository.createClassification(
+    userId: userId,
+    classification: Classification(
+      wasteType: wasteType,
+      confidence: parsedConfidence,
+      occurredAt: DateTime.now().toUtc(),
+    ),
+  );
+  return _jsonResponse(201, {'activity': activity});
+}
+
+Future<Response> _tutorialProgress(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final progress = await repository.listTutorialProgress(userId: userId);
+  return _jsonResponse(200, {
+    'tutorialProgress': progress.map((item) => item.toJson()).toList(),
+  });
+}
+
+Future<Response> _saveTutorialProgress(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String tutorialId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_tutorialIdPattern.hasMatch(tutorialId)) {
+    return _error(400, 'invalid_tutorial_id', 'ID tutorial tidak valid.');
+  }
+  final totalSteps = _tutorialStepCounts[tutorialId];
+  if (totalSteps == null) {
+    return _error(404, 'tutorial_not_found', 'Materi belajar tidak ditemukan.');
+  }
+
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  final completedSteps = body['completedSteps'];
+  if (completedSteps is! int ||
+      completedSteps < 0 ||
+      completedSteps > totalSteps) {
+    return _error(
+      400,
+      'invalid_completed_steps',
+      'completedSteps harus antara 0 dan $totalSteps untuk materi ini.',
+    );
+  }
+
+  final updatedAt = DateTime.now().toUtc();
+  final progress = await repository.saveTutorialProgress(
+    userId: userId,
+    tutorialId: tutorialId,
+    completedSteps: completedSteps,
+    updatedAt: updatedAt,
+  );
+  var pointsAwarded = 0;
+  if (completedSteps == totalSteps &&
+      await repository.awardTutorialCompletion(
+        userId: userId,
+        tutorialId: tutorialId,
+        occurredAt: updatedAt,
+      )) {
+    pointsAwarded = pointsPerTutorialCompletion;
+  }
+  return _jsonResponse(200, {
+    'progress': progress.toJson(),
+    'pointsAwarded': pointsAwarded,
+  });
+}
+
+Future<Response> _deleteTutorialProgress(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String tutorialId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_tutorialIdPattern.hasMatch(tutorialId)) {
+    return _error(400, 'invalid_tutorial_id', 'ID tutorial tidak valid.');
+  }
+
+  await repository.deleteTutorialProgress(
+    userId: userId,
+    tutorialId: tutorialId,
+  );
+  return Response(204);
+}
+
+Future<Response> _events(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final events = await repository.listEvents(
+    userId: userId,
+    now: DateTime.now().toUtc(),
+  );
+  return _jsonResponse(200, {
+    'events': events.map((event) => event.toJson()).toList(),
+  });
+}
+
+Future<Response> _joinEvent(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String eventId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_eventIdPattern.hasMatch(eventId)) {
+    return _error(400, 'invalid_event_id', 'ID acara tidak valid.');
+  }
+  final event = await repository.joinEvent(
+    userId: userId,
+    eventId: eventId,
+    joinedAt: DateTime.now().toUtc(),
+  );
+  if (event == null) {
+    return _error(
+      409,
+      'event_unavailable',
+      'Pendaftaran acara sudah ditutup atau kapasitasnya penuh.',
+    );
+  }
+  return _jsonResponse(200, {'event': event.toJson()});
+}
+
+Future<Response> _leaveEvent(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String eventId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_eventIdPattern.hasMatch(eventId)) {
+    return _error(400, 'invalid_event_id', 'ID acara tidak valid.');
+  }
+  final event = await repository.leaveEvent(userId: userId, eventId: eventId);
+  if (event == null) {
+    return _error(404, 'event_not_found', 'Acara tidak ditemukan.');
+  }
+  return _jsonResponse(200, {'event': event.toJson()});
+}
+
+Future<Response> _agendaItems(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final agendaItems = await repository.listAgendaItems(userId: userId);
+  return _jsonResponse(200, {
+    'agendaItems': agendaItems.map((item) => item.toJson()).toList(),
+  });
+}
+
+Future<Response> _createAgendaItem(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final title = body['title'];
+  final description = body['description'];
+  final startsAt = _parseZonedDateTime(body['startsAt']);
+  final reminderMinutesBefore = body['reminderMinutesBefore'];
+  if (title is! String || title.trim().isEmpty || title.trim().length > 100) {
+    return _error(
+      400,
+      'invalid_agenda_title',
+      'Judul jadwal harus berisi 1 sampai 100 karakter.',
+    );
+  }
+  if (description is! String || description.trim().length > 500) {
+    return _error(
+      400,
+      'invalid_agenda_description',
+      'Deskripsi jadwal maksimal 500 karakter.',
+    );
+  }
+  if (startsAt == null) {
+    return _error(
+      400,
+      'invalid_agenda_start',
+      'Waktu jadwal harus berupa tanggal ISO 8601 dengan zona waktu.',
+    );
+  }
+  if (!_isValidReminderMinutes(reminderMinutesBefore)) {
+    return _invalidAgendaReminder();
+  }
+
+  final item = await repository.createAgendaItem(
+    userId: userId,
+    title: title.trim(),
+    description: description.trim(),
+    startsAt: startsAt,
+    reminderMinutesBefore: reminderMinutesBefore as int?,
+  );
+  return _jsonResponse(201, {'agendaItem': item.toJson()});
+}
+
+Future<Response> _updateAgendaItem(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String agendaItemId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_agendaItemIdPattern.hasMatch(agendaItemId)) {
+    return _error(400, 'invalid_agenda_id', 'ID jadwal tidak valid.');
+  }
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final title = body['title'];
+  final description = body['description'];
+  final startsAt = _parseZonedDateTime(body['startsAt']);
+  final reminderMinutesBefore = body['reminderMinutesBefore'];
+  if (title is! String || title.trim().isEmpty || title.trim().length > 100) {
+    return _error(
+      400,
+      'invalid_agenda_title',
+      'Judul jadwal harus berisi 1 sampai 100 karakter.',
+    );
+  }
+  if (description is! String || description.trim().length > 500) {
+    return _error(
+      400,
+      'invalid_agenda_description',
+      'Deskripsi jadwal maksimal 500 karakter.',
+    );
+  }
+  if (startsAt == null) {
+    return _error(
+      400,
+      'invalid_agenda_start',
+      'Waktu jadwal harus berupa tanggal ISO 8601 dengan zona waktu.',
+    );
+  }
+  if (!_isValidReminderMinutes(reminderMinutesBefore)) {
+    return _invalidAgendaReminder();
+  }
+
+  final item = await repository.updateAgendaItem(
+    userId: userId,
+    agendaItemId: agendaItemId,
+    title: title.trim(),
+    description: description.trim(),
+    startsAt: startsAt,
+    reminderMinutesBefore: reminderMinutesBefore as int?,
+  );
+  if (item == null) {
+    return _error(404, 'agenda_item_not_found', 'Jadwal tidak ditemukan.');
+  }
+  return _jsonResponse(200, {'agendaItem': item.toJson()});
+}
+
+Future<Response> _deleteAgendaItem(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String agendaItemId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_agendaItemIdPattern.hasMatch(agendaItemId)) {
+    return _error(400, 'invalid_agenda_id', 'ID jadwal tidak valid.');
+  }
+  final deleted = await repository.deleteAgendaItem(
+    userId: userId,
+    agendaItemId: agendaItemId,
+  );
+  if (!deleted) {
+    return _error(404, 'agenda_item_not_found', 'Jadwal tidak ditemukan.');
+  }
+  return Response(204);
+}
+
+DateTime? _parseZonedDateTime(Object? value) {
+  if (value is! String || !_zonedDateTimePattern.hasMatch(value)) return null;
+  return DateTime.tryParse(value)?.toUtc();
+}
+
+bool _isValidReminderMinutes(Object? value) =>
+    value == null ||
+    (value is int && value >= 0 && value <= _maxReminderMinutesBefore);
+
+Response _invalidAgendaReminder() => _error(
+  400,
+  'invalid_agenda_reminder',
+  'Pengingat harus berupa menit dari 0 sampai 10080 atau null.',
+);
+
+Future<Map<String, dynamic>?> _readJson(
+  Request request, {
+  int? maxBytes,
+}) async {
+  try {
+    late final String body;
+    if (maxBytes == null) {
+      body = await request.readAsString();
+    } else {
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in request.read()) {
+        if (bytes.length + chunk.length > maxBytes) {
+          throw const _RequestTooLarge();
+        }
+        bytes.add(chunk);
+      }
+      body = utf8.decode(bytes.takeBytes());
+    }
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> ? decoded : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+bool _isJpeg(Uint8List bytes) =>
+    bytes.length >= 4 &&
+    bytes[0] == 0xff &&
+    bytes[1] == 0xd8 &&
+    bytes[bytes.length - 2] == 0xff &&
+    bytes.last == 0xd9;
+
+class _RequestTooLarge implements Exception {
+  const _RequestTooLarge();
+}
+
+String _issueToken(AppUser user, String secret) => JWT(
+  {'userId': user.id},
+  issuer: 'pilara',
+  subject: user.id.toString(),
+).sign(SecretKey(secret), expiresIn: const Duration(hours: 12));
+
+int? _userIdFromRequest(Request request, String secret) {
+  final authorization = request.headers['authorization'];
+  if (authorization == null || !authorization.startsWith('Bearer ')) {
+    return null;
+  }
+  try {
+    final jwt = JWT.verify(
+      authorization.substring('Bearer '.length),
+      SecretKey(secret),
+      issuer: 'pilara',
+    );
+    final payload = jwt.payload;
+    if (payload is Map && payload['userId'] is int) {
+      return payload['userId'] as int;
+    }
+  } on JWTException {
+    return null;
+  }
+  return null;
+}
+
+bool _isEmail(String value) =>
+    value.length <= 254 &&
+    RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value);
+
+Middleware _corsMiddleware(Set<String> allowedOrigins) =>
+    (handler) => (request) async {
+      final origin = request.headers['origin'];
+      if (origin != null && !_isAllowedOrigin(origin, allowedOrigins)) {
+        return _error(403, 'origin_not_allowed', 'Origin tidak diizinkan.');
+      }
+      final headers = <String, String>{
+        'access-control-allow-methods':
+            'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'access-control-allow-headers': 'Authorization, Content-Type',
+        'access-control-max-age': '86400',
+      };
+      if (origin != null) {
+        headers['access-control-allow-origin'] = origin;
+        headers['vary'] = 'Origin';
+      }
+      if (request.method == 'OPTIONS') {
+        return Response(204, headers: headers);
+      }
+      final response = await handler(request);
+      return response.change(headers: headers);
+    };
+
+bool _isAllowedOrigin(String origin, Set<String> configuredOrigins) {
+  if (configuredOrigins.contains(origin)) return true;
+  final uri = Uri.tryParse(origin);
+  return uri != null &&
+      uri.hasAuthority &&
+      uri.path.isEmpty &&
+      uri.query.isEmpty &&
+      uri.fragment.isEmpty &&
+      uri.scheme == 'http' &&
+      (uri.host == 'localhost' || uri.host == '127.0.0.1' || uri.host == '::1');
+}
+
+Response _jsonResponse(int statusCode, Map<String, Object?> body) =>
+    Response(statusCode, body: jsonEncode(body), headers: _jsonHeaders);
+
+Response _badRequest() =>
+    _error(400, 'invalid_request', 'Request harus berupa JSON yang valid.');
+
+Response _unauthorized() => _error(
+  401,
+  'unauthorized',
+  'Token tidak ada, tidak valid, atau kedaluwarsa.',
+);
+
+Response _error(int statusCode, String code, String message) =>
+    _jsonResponse(statusCode, {'error': code, 'message': message});

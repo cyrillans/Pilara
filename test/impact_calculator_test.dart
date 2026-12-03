@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pilara/models/impact_material.dart';
 import 'package:pilara/screens/impact_calculator_screen.dart';
 
 void main() {

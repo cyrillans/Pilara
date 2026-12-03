@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/impact_material.dart';
 import '../services/pilara_api.dart';
 
 class RiwayatScreen extends StatefulWidget {
@@ -1038,6 +1039,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
   }
 
   void _showActivityDetail(ActivityRecord activity) {
+    final isEnglish = Localizations.localeOf(context).languageCode == 'en';
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -1048,100 +1050,127 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       ),
       builder: (context) {
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 15, 20, 25),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(10),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 15, 20, 25),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Container(
-                      width: 55,
-                      height: 55,
-                      decoration: BoxDecoration(
-                        color: Colors.green.shade50,
-                        borderRadius: BorderRadius.circular(15),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Container(
+                        width: 55,
+                        height: 55,
+                        decoration: BoxDecoration(
+                          color: Colors.green.shade50,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Icon(
+                          _activityIcon(activity),
+                          color: Colors.green.shade700,
+                          size: 28,
+                        ),
                       ),
-                      child: Icon(
-                        _activityIcon(activity),
-                        color: Colors.green.shade700,
-                        size: 28,
-                      ),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            activity.title,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                      const SizedBox(width: 13),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              activity.title,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            activity.category,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
+                            const SizedBox(height: 3),
+                            Text(
+                              activity.category,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade600,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    Text(
-                      '+${activity.points}',
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.orange,
+                      Text(
+                        '+${activity.points}',
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.orange,
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  _detailRow(
+                    Icons.calendar_today_outlined,
+                    'Tanggal',
+                    '${activity.occurredAt.day} '
+                        '${_monthName(activity.occurredAt.month)} '
+                        '${activity.occurredAt.year}',
+                  ),
+                  _detailRow(
+                    Icons.access_time_rounded,
+                    'Waktu',
+                    _activityTime(activity),
+                  ),
+                  _detailRow(
+                    Icons.delete_outline_rounded,
+                    isEnglish ? 'Waste type' : 'Jenis Sampah',
+                    activity.wasteType,
+                  ),
+                  if (activity.materials.isNotEmpty)
+                    _detailRow(
+                      Icons.category_outlined,
+                      isEnglish ? 'Materials' : 'Material',
+                      activity.materials
+                          .map(
+                            (material) =>
+                                '${_materialLabel(material.material, isEnglish)}: '
+                                '${material.weightKg.toStringAsFixed(2)} kg',
+                          )
+                          .join('\n'),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-                _detailRow(
-                  Icons.calendar_today_outlined,
-                  'Tanggal',
-                  '${activity.occurredAt.day} '
-                      '${_monthName(activity.occurredAt.month)} '
-                      '${activity.occurredAt.year}',
-                ),
-                _detailRow(
-                  Icons.access_time_rounded,
-                  'Waktu',
-                  _activityTime(activity),
-                ),
-                _detailRow(
-                  Icons.delete_outline_rounded,
-                  'Jenis Sampah',
-                  activity.wasteType,
-                ),
-                _detailRow(
-                  Icons.info_outline_rounded,
-                  'Keterangan',
-                  activity.subtitle,
-                ),
-              ],
+                  if (activity.category == 'Disetor')
+                    _detailRow(
+                      Icons.eco_outlined,
+                      isEnglish ? 'Estimated CO₂e' : 'Estimasi CO₂e',
+                      '${activity.estimatedCo2eKg.toStringAsFixed(2)} kg',
+                    ),
+                  _detailRow(
+                    Icons.info_outline_rounded,
+                    isEnglish ? 'Details' : 'Keterangan',
+                    activity.subtitle,
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
     );
+  }
+
+  String _materialLabel(String id, bool isEnglish) {
+    for (final material in ImpactMaterial.values) {
+      if (material.apiValue == id) return material.label(isEnglish);
+    }
+    return id;
   }
 
   Widget _detailRow(

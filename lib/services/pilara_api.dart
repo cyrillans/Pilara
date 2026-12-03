@@ -184,12 +184,13 @@ class PilaraApi {
   }
 
   Future<ActivitySummary> activities({DateTime? month}) async {
-    final parameters = <String, String>{};
+    final parameters = <String, String>{
+      'timezoneOffsetMinutes':
+          DateTime.now().timeZoneOffset.inMinutes.toString(),
+    };
     if (month != null) {
       parameters['month'] = '${month.year.toString().padLeft(4, '0')}-'
           '${month.month.toString().padLeft(2, '0')}';
-      parameters['timezoneOffsetMinutes'] =
-          DateTime.now().timeZoneOffset.inMinutes.toString();
     }
     final path = Uri(
       path: '/api/me/activities',
@@ -206,7 +207,30 @@ class PilaraApi {
       totalActivities: _integer(summary['totalActivities'], 'totalActivities'),
       sortedCount: _integer(summary['sortedCount'], 'sortedCount'),
       depositedCount: _integer(summary['depositedCount'], 'depositedCount'),
+      depositedWeightKg:
+          _number(summary['depositedWeightKg'], 'depositedWeightKg'),
+      estimatedCo2eKg: _number(summary['estimatedCo2eKg'], 'estimatedCo2eKg'),
+      currentDepositStreak:
+          _integer(summary['currentDepositStreak'], 'currentDepositStreak'),
     );
+  }
+
+  Future<int> recordDeposit({
+    required List<DepositMaterialInput> materials,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/api/me/deposits',
+      body: {
+        'materials': materials
+            .map((item) => {
+                  'material': item.material,
+                  'weightKg': item.weightKg,
+                })
+            .toList(),
+      },
+    );
+    return _integer(response['pointsAwarded'], 'pointsAwarded');
   }
 
   Future<void> recordClassification({
@@ -243,7 +267,10 @@ class PilaraApi {
       '/api/me/tutorial-progress/${Uri.encodeComponent(tutorialId)}',
       body: {'completedSteps': completedSteps},
     );
-    return TutorialProgress.fromJson(_object(response['progress'], 'progress'));
+    return TutorialProgress.fromJson({
+      ..._object(response['progress'], 'progress'),
+      'pointsAwarded': _integer(response['pointsAwarded'], 'pointsAwarded'),
+    });
   }
 
   Future<void> resetTutorialProgress(String tutorialId) async {
@@ -461,6 +488,9 @@ class ActivitySummary {
     required this.totalActivities,
     required this.sortedCount,
     required this.depositedCount,
+    required this.depositedWeightKg,
+    required this.estimatedCo2eKg,
+    required this.currentDepositStreak,
   });
 
   final List<ActivityRecord> activities;
@@ -468,6 +498,21 @@ class ActivitySummary {
   final int totalActivities;
   final int sortedCount;
   final int depositedCount;
+  final double depositedWeightKg;
+  final double estimatedCo2eKg;
+  final int currentDepositStreak;
+
+  static const _firstLevelPoints = 100;
+  static const _pointsPerLevel = 100;
+
+  int get level => totalPoints < _firstLevelPoints
+      ? 0
+      : (totalPoints - _firstLevelPoints) ~/ _pointsPerLevel + 1;
+
+  int get nextLevel => level + 1;
+
+  int get pointsToNextLevel =>
+      _firstLevelPoints + level * _pointsPerLevel - totalPoints;
 }
 
 class ActivityRecord {
@@ -479,6 +524,9 @@ class ActivityRecord {
     required this.wasteType,
     required this.points,
     required this.occurredAt,
+    this.materials = const [],
+    this.weightKg = 0,
+    this.estimatedCo2eKg = 0,
   });
 
   final int id;
@@ -488,6 +536,9 @@ class ActivityRecord {
   final String wasteType;
   final int points;
   final DateTime occurredAt;
+  final List<DepositMaterialRecord> materials;
+  final double weightKg;
+  final double estimatedCo2eKg;
 
   factory ActivityRecord.fromJson(Map<String, dynamic> json) => ActivityRecord(
         id: _integer(json['id'], 'id'),
@@ -498,6 +549,48 @@ class ActivityRecord {
         points: _integer(json['points'], 'points'),
         occurredAt:
             DateTime.parse(_string(json['occurredAt'], 'occurredAt')).toLocal(),
+        materials: json['materials'] == null
+            ? const []
+            : _list(json['materials'], 'materials')
+                .map((item) => DepositMaterialRecord.fromJson(
+                      _object(item, 'material'),
+                    ))
+                .toList(),
+        weightKg: json['weightKg'] == null
+            ? 0
+            : _number(json['weightKg'], 'weightKg'),
+        estimatedCo2eKg: json['estimatedCo2eKg'] == null
+            ? 0
+            : _number(json['estimatedCo2eKg'], 'estimatedCo2eKg'),
+      );
+}
+
+class DepositMaterialInput {
+  const DepositMaterialInput({
+    required this.material,
+    required this.weightKg,
+  });
+
+  final String material;
+  final double weightKg;
+}
+
+class DepositMaterialRecord {
+  const DepositMaterialRecord({
+    required this.material,
+    required this.weightKg,
+    required this.estimatedCo2eKg,
+  });
+
+  final String material;
+  final double weightKg;
+  final double estimatedCo2eKg;
+
+  factory DepositMaterialRecord.fromJson(Map<String, dynamic> json) =>
+      DepositMaterialRecord(
+        material: _string(json['material'], 'material'),
+        weightKg: _number(json['weightKg'], 'weightKg'),
+        estimatedCo2eKg: _number(json['estimatedCo2eKg'], 'estimatedCo2eKg'),
       );
 }
 
@@ -506,11 +599,13 @@ class TutorialProgress {
     required this.tutorialId,
     required this.completedSteps,
     required this.updatedAt,
+    this.pointsAwarded = 0,
   });
 
   final String tutorialId;
   final int completedSteps;
   final DateTime updatedAt;
+  final int pointsAwarded;
 
   factory TutorialProgress.fromJson(Map<String, dynamic> json) =>
       TutorialProgress(
@@ -518,6 +613,9 @@ class TutorialProgress {
         completedSteps: _integer(json['completedSteps'], 'completedSteps'),
         updatedAt:
             DateTime.parse(_string(json['updatedAt'], 'updatedAt')).toLocal(),
+        pointsAwarded: json.containsKey('pointsAwarded')
+            ? _integer(json['pointsAwarded'], 'pointsAwarded')
+            : 0,
       );
 }
 
@@ -631,4 +729,9 @@ String _string(Object? value, String field) {
 int _integer(Object? value, String field) {
   if (value is num) return value.toInt();
   throw FormatException('Field "$field" harus berupa angka.');
+}
+
+double _number(Object? value, String field) {
+  if (value is num && value.isFinite) return value.toDouble();
+  throw FormatException('Field "$field" harus berupa angka yang valid.');
 }

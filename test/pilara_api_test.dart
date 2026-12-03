@@ -214,6 +214,7 @@ void main() {
                 'completedSteps': 3,
                 'updatedAt': '2026-11-27T10:01:00.000Z',
               },
+              'pointsAwarded': 10,
             }),
             200,
           );
@@ -231,6 +232,7 @@ void main() {
     await api.resetTutorialProgress('t1');
 
     expect(saved.completedSteps, 3);
+    expect(saved.pointsAwarded, 10);
     expect(requests.map((request) => request.method), ['GET', 'PUT', 'DELETE']);
     expect(
       requests.map((request) => request.url.path),
@@ -389,10 +391,12 @@ void main() {
   test('monthly activity response is parsed using the requested month',
       () async {
     final tokenStore = _MemoryTokenStore()..token = 'session-token';
+    late http.Request capturedRequest;
     final api = PilaraApi(
       baseUrl: 'http://localhost:8080',
       tokenStore: tokenStore,
       client: MockClient((request) async {
+        capturedRequest = request;
         expect(request.url.path, '/api/me/activities');
         expect(request.url.queryParameters['month'], '2026-10');
         return http.Response(
@@ -407,12 +411,33 @@ void main() {
                 'points': 0,
                 'occurredAt': '2026-10-12T10:00:00.000Z',
               },
+              {
+                'id': 13,
+                'title': 'Setoran sampah',
+                'subtitle': '1.50 kg dilaporkan',
+                'category': 'Disetor',
+                'wasteType': 'Setoran',
+                'points': 10,
+                'materials': [
+                  {
+                    'material': 'paper',
+                    'weightKg': 1.5,
+                    'estimatedCo2eKg': 5.985925,
+                  },
+                ],
+                'weightKg': 1.5,
+                'estimatedCo2eKg': 5.985925,
+                'occurredAt': '2026-10-13T10:00:00.000Z',
+              },
             ],
             'summary': {
-              'totalPoints': 0,
-              'totalActivities': 1,
+              'totalPoints': 10,
+              'totalActivities': 2,
               'sortedCount': 1,
-              'depositedCount': 0,
+              'depositedCount': 1,
+              'depositedWeightKg': 1.5,
+              'estimatedCo2eKg': 5.985925,
+              'currentDepositStreak': 2,
             },
           }),
           200,
@@ -422,9 +447,74 @@ void main() {
 
     final result = await api.activities(month: DateTime(2026, 10));
 
-    expect(result.totalActivities, 1);
-    expect(result.activities.single.wasteType, 'Organik');
-    expect(result.activities.single.points, 0);
+    expect(result.totalActivities, 2);
+    expect(result.activities.first.wasteType, 'Organik');
+    expect(result.activities.first.points, 0);
+    final deposit = result.activities.last;
+    expect(deposit.materials.single.weightKg, 1.5);
+    expect(deposit.estimatedCo2eKg, closeTo(5.985925, 0.000001));
+    expect(result.depositedWeightKg, 1.5);
+    expect(result.currentDepositStreak, 2);
+    expect(
+      capturedRequest.url.queryParameters['timezoneOffsetMinutes'],
+      isNotNull,
+    );
+  });
+
+  test(
+      'deposit API sends all materials in one record and returns awarded points',
+      () async {
+    final tokenStore = _MemoryTokenStore()..token = 'session-token';
+    late http.Request capturedRequest;
+    final api = PilaraApi(
+      baseUrl: 'http://localhost:8080',
+      tokenStore: tokenStore,
+      client: MockClient((request) async {
+        capturedRequest = request;
+        return http.Response(jsonEncode({'pointsAwarded': 10}), 201);
+      }),
+    );
+
+    final points = await api.recordDeposit(
+      materials: const [
+        DepositMaterialInput(material: 'paper', weightKg: 1.5),
+        DepositMaterialInput(material: 'mixedPlastic', weightKg: 2),
+      ],
+    );
+
+    expect(points, 10);
+    expect(capturedRequest.url.path, '/api/me/deposits');
+    expect(capturedRequest.headers['authorization'], 'Bearer session-token');
+    expect(jsonDecode(capturedRequest.body), {
+      'materials': [
+        {'material': 'paper', 'weightKg': 1.5},
+        {'material': 'mixedPlastic', 'weightKg': 2},
+      ],
+    });
+  });
+
+  test('level thresholds increase by 100 points without a maximum', () {
+    ActivitySummary summary(int points) => ActivitySummary(
+          activities: const [],
+          totalPoints: points,
+          totalActivities: 0,
+          sortedCount: 0,
+          depositedCount: 0,
+          depositedWeightKg: 0,
+          estimatedCo2eKg: 0,
+          currentDepositStreak: 0,
+        );
+
+    expect(summary(99).level, 0);
+    expect(summary(99).pointsToNextLevel, 1);
+    expect(summary(100).level, 1);
+    expect(summary(100).pointsToNextLevel, 100);
+    expect(summary(200).level, 2);
+    expect(summary(300).level, 3);
+    expect(summary(10000).level, 100);
+    expect(summary(10000).pointsToNextLevel, 100);
+    expect(summary(10100).level, 101);
+    expect(summary(10100).pointsToNextLevel, 100);
   });
 
   test('waste point metadata maps to the frontend location model', () {
