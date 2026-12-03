@@ -43,11 +43,7 @@ class AppStrings {
       'show_all': 'Lihat semua',
       'waste_category': 'Kategori Sampah',
       'recent_activity': 'Aktivitas Terbaru',
-      'recycled': 'Daur Ulang',
-      'co2_saved': 'CO₂ Dihemat',
-      'points': 'Poin',
       'challenge_title': 'Tantangan Kopi Tanpa Sampah',
-      'challenge_points': '+200 Poin',
       'challenge_joined': '12rb ikut',
       'challenge_deadline': '5 hari lagi',
       'article_food': 'Dari Kebun ke Meja: Belanja Minim Sampah',
@@ -67,10 +63,6 @@ class AppStrings {
       'community_detail': 'Lihat detail',
       'join': 'Ikut Tantangan',
       'joined': 'Diikuti',
-      'level_badge': 'Level',
-      'how_to_earn': 'Cara Poin',
-      'redeem': 'Reward',
-      'history': 'Riwayat',
       'impact_calc': 'Kalkulator',
       'challenge': 'Challenge',
       'agenda': 'Agenda',
@@ -84,7 +76,6 @@ class AppStrings {
       'activity_challenge_desc': '2/5 tantangan selesai',
       'activity_learn': 'Belajar',
       'activity_learn_desc': 'Membaca tips pilah B3',
-      'progress_level': '100 poin lagi menuju Level 1',
       'scan_first': 'Scan Sampah',
       'waste_organic': 'Organik',
       'waste_inorganic': 'Anorganik',
@@ -109,9 +100,21 @@ class AppStrings {
       'going': 'ikut',
       'join_short': 'Ikut',
       'activity_empty_title': 'Belum ada aktivitas',
-      'activity_empty_desc': 'Scan sampah pertamamu untuk mulai mengumpulkan poin.',
+      'activity_empty_desc': 'Aktivitas pemilahan dan pengelolaan sampahmu akan muncul di sini.',
       'ev3_title': 'Setor Bareng Bank Sampah',
       'ev3_loc': 'Bank Sampah Melati',
+      'awareness_tag_1': 'FAKTA LINGKUNGAN',
+      'awareness_title_1': 'Sampah Terus Menumpuk',
+      'awareness_desc_1': 'Timbulan sampah Indonesia tercatat mencapai 34,67 juta ton pada 2025. Data ini berasal dari 327 kabupaten/kota.',
+      'awareness_source_1': 'Sumber: SIPSN KLH, 2025',
+      'awareness_tag_2': 'TAHUKAH KAMU?',
+      'awareness_title_2': 'Sisa Makanan Jadi Sampah Terbanyak',
+      'awareness_desc_2': 'Pada data SIPSN tahun 2024, sisa makanan menjadi komposisi sampah terbesar, sekitar 39,36%.',
+      'awareness_source_2': 'Sumber: SIPSN 2024, Katadata',
+      'awareness_tag_3': 'AKSI KECIL, DAMPAK BESAR',
+      'awareness_title_3': 'Perubahan Dimulai dari Kita',
+      'awareness_desc_3': 'Kenali jenis sampah, pilah sesuai kategorinya, lalu temukan titik pengelolaan melalui fitur PILARA.',
+      'awareness_source_3': 'PILARA • Pilah dengan bijak',
     };
     const en = {
       'greeting_morning': 'Good Morning',
@@ -128,11 +131,7 @@ class AppStrings {
       'show_all': 'Show all',
       'waste_category': 'Waste Category',
       'recent_activity': 'Recent Activity',
-      'recycled': 'Recycled',
-      'co2_saved': 'CO₂ Saved',
-      'points': 'Points',
       'challenge_title': 'Zero-Waste Coffee Challenge',
-      'challenge_points': '+200 Points',
       'challenge_joined': '12k joined',
       'challenge_deadline': '5 days left',
       'article_food': 'From Farm to Fork: Zero-Waste Shopping',
@@ -152,10 +151,6 @@ class AppStrings {
       'community_detail': 'View detail',
       'join': 'Join Challenge',
       'joined': 'Joined',
-      'level_badge': 'Level',
-      'how_to_earn': 'How to Earn',
-      'redeem': 'Reward',
-      'history': 'History',
       'impact_calc': 'Calculator',
       'challenge': 'Challenge',
       'agenda': 'Agenda',
@@ -169,7 +164,6 @@ class AppStrings {
       'activity_challenge_desc': '2/5 challenge done',
       'activity_learn': 'Learn',
       'activity_learn_desc': 'Read hazardous waste tips',
-      'progress_level': '100 points to Level 1',
       'scan_first': 'Scan Waste',
       'waste_organic': 'Organic',
       'waste_inorganic': 'Inorganic',
@@ -194,9 +188,21 @@ class AppStrings {
       'going': 'going',
       'join_short': 'Join',
       'activity_empty_title': 'No activity yet',
-      'activity_empty_desc': 'Scan your first waste to start earning points.',
+      'activity_empty_desc': 'Your waste sorting and management activities will appear here.',
       'ev3_title': 'Group Drop-off at Waste Bank',
       'ev3_loc': 'Melati Waste Bank',
+      'awareness_tag_1': 'ENVIRONMENTAL FACT',
+      'awareness_title_1': 'Waste Keeps Piling Up',
+      'awareness_desc_1': 'Indonesia recorded 34.67 million tonnes of waste in 2025. The data covers 327 regencies and cities.',
+      'awareness_source_1': 'Source: SIPSN Ministry of Environment, 2025',
+      'awareness_tag_2': 'DID YOU KNOW?',
+      'awareness_title_2': 'Food Waste Is the Largest Share',
+      'awareness_desc_2': 'In the 2024 SIPSN data, food waste was the largest waste component, at around 39.36%.',
+      'awareness_source_2': 'Source: SIPSN 2024, Katadata',
+      'awareness_tag_3': 'SMALL ACTIONS, BIG IMPACT',
+      'awareness_title_3': 'Change Starts With Us',
+      'awareness_desc_3': 'Learn waste types, sort them correctly, and find nearby waste management points with PILARA.',
+      'awareness_source_3': 'PILARA • Sort wisely',
     };
     return (lang == 0 ? id : en)[key] ?? key;
   }
@@ -205,9 +211,6 @@ class AppStrings {
 // ==================================================================
 // DATA PLACEHOLDER
 // ==================================================================
-
-const int _pointsPerLevel = 100;
-const int _currentPoints = 0;
 
 const String _imgCoffee =
     'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?q=80&w=800&auto=format&fit=crop';
@@ -590,8 +593,6 @@ class _HomeContentState extends State<HomeContent> {
     );
   }
 
-  bool get _hasActivity => _currentPoints > 0;
-
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
@@ -617,7 +618,7 @@ class _HomeContentState extends State<HomeContent> {
                 children: [
                   _px(_buildHeader(s)),
                   const SizedBox(height: 16),
-                  _px(_buildHeroCard(s)),
+                  _px(_AwarenessCarousel(lang: lang)),
                   const SizedBox(height: _gap),
 
                   _section(
@@ -829,140 +830,6 @@ class _HomeContentState extends State<HomeContent> {
     );
   }
 
-  Widget _decorCircle(double size, double alpha) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.white.withValues(alpha: alpha),
-      ),
-    );
-  }
-
-  Widget _buildHeroCard(AppStrings s) {
-    final progress =
-        (_currentPoints / _pointsPerLevel).clamp(0.0, 1.0).toDouble();
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.primaryGreen,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(right: -30, top: -42, child: _decorCircle(110, 0.06)),
-          Positioned(right: 50, bottom: -56, child: _decorCircle(84, 0.04)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.t('points'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.white.withValues(alpha: 0.85),
-                            ),
-                          ),
-                          Text(
-                            '$_currentPoints',
-                            style: const TextStyle(
-                              fontSize: 32,
-                              height: 1.1,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.white.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.military_tech_rounded,
-                            size: 16,
-                            color: AppColors.white,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${s.t('level_badge')} 0',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 6,
-                    backgroundColor: AppColors.white.withValues(alpha: 0.25),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  s.t('progress_level'),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.white.withValues(alpha: 0.85),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 4,
-                  children: [
-                    _InlineStat(
-                      icon: Icons.recycling_rounded,
-                      value: _hasActivity ? '3.5 kg' : '0 kg',
-                      label: s.t('recycled'),
-                    ),
-                    _InlineStat(
-                      icon: Icons.eco_rounded,
-                      value: _hasActivity ? '5.2 g' : '0 g',
-                      label: s.t('co2_saved'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildCommunity(AppStrings s) {
     final events = buildCommunityEvents(s);
 
@@ -980,43 +847,10 @@ class _HomeContentState extends State<HomeContent> {
   }
 
   Widget _buildActivity(AppStrings s) {
-    if (!_hasActivity) {
-      return _ActivityEmpty(
-        title: s.t('activity_empty_title'),
-        subtitle: s.t('activity_empty_desc'),
-        onTap: _goScan,
-      );
-    }
-    return _ActivityList(
-      items: [
-        _ActivityData(
-          icon: Icons.recycling_rounded,
-          fg: AppColors.primaryGreen,
-          bg: AppColors.mint,
-          title: s.t('activity_dropoff'),
-          subtitle: s.t('activity_dropoff_desc'),
-          time: s.t('time_today'),
-          points: '+150',
-        ),
-        _ActivityData(
-          icon: Icons.emoji_events_rounded,
-          fg: _kAmberFg,
-          bg: _kAmberBg,
-          title: s.t('activity_challenge'),
-          subtitle: s.t('activity_challenge_desc'),
-          time: s.t('time_yesterday'),
-          points: '+200',
-        ),
-        _ActivityData(
-          icon: Icons.menu_book_rounded,
-          fg: _kBlueFg,
-          bg: _kBlueBg,
-          title: s.t('activity_learn'),
-          subtitle: s.t('activity_learn_desc'),
-          time: s.t('time_2d'),
-          points: '+50',
-        ),
-      ],
+    return _ActivityEmpty(
+      title: s.t('activity_empty_title'),
+      subtitle: s.t('activity_empty_desc'),
+      onTap: _goScan,
     );
   }
 
@@ -1039,43 +873,144 @@ class _HomeContentState extends State<HomeContent> {
   }
 }
 
-class _InlineStat extends StatelessWidget {
-  final IconData icon;
-  final String value;
-  final String label;
+// ==================================================================
+// CAROUSEL EDUKASI LINGKUNGAN
+// ==================================================================
 
-  const _InlineStat({
-    required this.icon,
-    required this.value,
-    required this.label,
-  });
+class _AwarenessCarousel extends StatefulWidget {
+  final int lang;
+  const _AwarenessCarousel({required this.lang});
+
+  @override
+  State<_AwarenessCarousel> createState() => _AwarenessCarouselState();
+}
+
+class _AwarenessCarouselState extends State<_AwarenessCarousel> {
+  final PageController _controller = PageController();
+  int _currentPage = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    final s = AppStrings(widget.lang);
+    final slides = [
+      (tag: s.t('awareness_tag_1'), title: s.t('awareness_title_1'), desc: s.t('awareness_desc_1'), source: s.t('awareness_source_1'), image: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?q=85&w=1000&auto=format&fit=crop', icon: Icons.delete_sweep_rounded),
+      (tag: s.t('awareness_tag_2'), title: s.t('awareness_title_2'), desc: s.t('awareness_desc_2'), source: s.t('awareness_source_2'), image: 'https://images.unsplash.com/photo-1605600659873-d808a13e4d9a?q=85&w=1000&auto=format&fit=crop', icon: Icons.restaurant_rounded),
+      (tag: s.t('awareness_tag_3'), title: s.t('awareness_title_3'), desc: s.t('awareness_desc_3'), source: s.t('awareness_source_3'), image: 'https://images.unsplash.com/photo-1530587191325-3db32d826c18?q=85&w=1000&auto=format&fit=crop', icon: Icons.recycling_rounded),
+    ];
+
+    return Column(
       children: [
-        Icon(icon, size: 15, color: AppColors.white.withValues(alpha: 0.9)),
-        const SizedBox(width: 5),
-        Text.rich(
-          TextSpan(
-            text: '$value ',
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: AppColors.white,
-            ),
-            children: [
-              TextSpan(
-                text: label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.white.withValues(alpha: 0.85),
+        SizedBox(
+          height: 218,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: slides.length,
+            onPageChanged: (index) => setState(() => _currentPage = index),
+            itemBuilder: (context, index) {
+              final slide = slides[index];
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.network(
+                      slide.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: const Color(0xFF315B45),
+                        alignment: Alignment.center,
+                        child: Icon(slide.icon, color: Colors.white24, size: 100),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.12),
+                            Colors.black.withValues(alpha: 0.80),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                            ),
+                            child: Text(
+                              slide.tag,
+                              style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.6),
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            slide.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 20, height: 1.15, fontWeight: FontWeight.w900),
+                          ),
+                          const SizedBox(height: 7),
+                          Text(
+                            slide.desc,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.95), fontSize: 11.5, height: 1.4, fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            slide.source,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 9),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(slides.length, (index) {
+            final selected = _currentPage == index;
+            return GestureDetector(
+              onTap: () => _controller.animateToPage(index, duration: const Duration(milliseconds: 280), curve: Curves.easeInOut),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: selected ? 20 : 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: selected ? AppColors.primaryGreen : AppColors.primaryGreen.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(10),
                 ),
               ),
-            ],
-          ),
+            );
+          }),
         ),
       ],
     );
@@ -1209,22 +1144,11 @@ class _ChallengeCardState extends State<_ChallengeCard> {
                 Positioned(
                   left: 10,
                   bottom: 10,
-                  child: Row(
-                    children: [
-                      _Chip(
-                        icon: Icons.bolt_rounded,
-                        label: s.t('challenge_points'),
-                        bg: AppColors.white.withValues(alpha: 0.92),
-                        fg: AppColors.primaryGreen,
-                      ),
-                      const SizedBox(width: 6),
-                      _Chip(
-                        icon: Icons.people_rounded,
-                        label: s.t('challenge_joined'),
-                        bg: AppColors.white.withValues(alpha: 0.92),
-                        fg: AppColors.primaryGreen,
-                      ),
-                    ],
+                  child: _Chip(
+                    icon: Icons.people_rounded,
+                    label: s.t('challenge_joined'),
+                    bg: AppColors.white.withValues(alpha: 0.92),
+                    fg: AppColors.primaryGreen,
                   ),
                 ),
               ],
@@ -1708,26 +1632,6 @@ class _AvatarStack extends StatelessWidget {
 // AKTIVITAS TERBARU
 // ==================================================================
 
-class _ActivityData {
-  final IconData icon;
-  final Color fg;
-  final Color bg;
-  final String title;
-  final String subtitle;
-  final String time;
-  final String points;
-
-  const _ActivityData({
-    required this.icon,
-    required this.fg,
-    required this.bg,
-    required this.title,
-    required this.subtitle,
-    required this.time,
-    required this.points,
-  });
-}
-
 class _ActivityEmpty extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -1808,111 +1712,6 @@ class _ActivityEmpty extends StatelessWidget {
   }
 }
 
-class _ActivityList extends StatelessWidget {
-  final List<_ActivityData> items;
-  const _ActivityList({required this.items});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kBorderColor),
-      ),
-      child: Column(
-        children: [
-          for (int i = 0; i < items.length; i++) ...[
-            _ActivityRow(data: items[i]),
-            if (i < items.length - 1)
-              const Divider(
-                height: 1,
-                thickness: 1,
-                color: _kBorderColor,
-                indent: 56,
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ActivityRow extends StatelessWidget {
-  final _ActivityData data;
-  const _ActivityRow({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: data.bg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(data.icon, color: data.fg, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  data.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: _kDarkText,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  data.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: _kMutedText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                data.points,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primaryGreen,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                data.time,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: _kMutedText,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ==================================================================
 // KATEGORI SAMPAH
@@ -2331,11 +2130,6 @@ class _ChatbotSheetState extends State<_ChatbotSheet> {
       return isIndo
           ? 'Anda bisa mencari lokasi setor sampah terdekat melalui menu "Cari Titik" di navigasi bawah.'
           : 'You can find the nearest waste drop-off location via the "Find Point" menu.';
-    }
-    if (lower.contains('poin') || lower.contains('point') || lower.contains('hadiah')) {
-      return isIndo
-          ? 'Kumpulkan poin dengan memilah sampah dan menyelesaikan tantangan mingguan. Poin bisa ditukar dengan hadiah menarik!'
-          : 'Collect points by sorting waste and completing weekly challenges. Points can be redeemed for rewards!';
     }
     return isIndo
         ? 'Maaf, saya belum mengerti. Coba tanya tentang "organik", "anorganik", "B3", atau "lokasi setor".'

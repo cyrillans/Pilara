@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dictionary_screen.dart';
+import 'waste_guide_screen.dart';
 
 // ==================================================================
 // 1. MODEL & DATA
@@ -105,7 +106,8 @@ class ProgressStore extends ChangeNotifier {
 
   void setDone(String id, int n) {
     _started.add(id);
-    _done[id] = n;
+    final tutorial = tutorials.firstWhere((item) => item.id == id, orElse: () => tutorials.first);
+    _done[id] = n.clamp(0, tutorial.steps.length);
     notifyListeners();
   }
 
@@ -423,15 +425,33 @@ class LearnScreen extends StatelessWidget {
             bottom: false,
             child: CustomScrollView(
               slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                    child: _DictionaryEntry(
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DictionaryScreen())),
+                    ),
+                  ),
+                ),
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(22, 16, 22, 0),
+                    child: Text('Kenali jenis sampah', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: _ink)),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                    child: WasteGuidePreview(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WasteGuideScreen()))),
+                  ),
+                ),
                 const SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(22, 20, 22, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Belajar', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: _ink, letterSpacing: -0.5)),
-                        SizedBox(height: 4),
-                        Text('Ubah sampahmu jadi sesuatu yang berguna.', style: TextStyle(fontSize: 13, color: _muted)),
+                        Text('Temukan cara memilah dan mengolah sampah dengan tepat.', style: TextStyle(fontSize: 14, height: 1.45, color: _muted)),
                       ],
                     ),
                   ),
@@ -451,17 +471,6 @@ class LearnScreen extends StatelessWidget {
                           onTap: () => _openPilara(context, "Halo! Mau belajar apa hari ini?"),
                         ),
                       ],
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                    child: _DictionaryEntry(
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const DictionaryScreen()),
-                      ),
                     ),
                   ),
                 ),
@@ -607,15 +616,8 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
   }
 
   void _uploadPhoto(int stepIndex) {
-    // Placeholder demo. Ganti URL ini dengan hasil ImagePicker saat fitur galeri
-    // sudah dihubungkan ke dependency image_picker.
-    progressStore.setPhoto(
-      t.id,
-      stepIndex,
-      'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?q=80&w=900&auto=format&fit=crop',
-    );
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Foto langkah ${stepIndex + 1} ditambahkan (demo)')),
+      const SnackBar(content: Text('Unggah foto belum diaktifkan. Foto contoh tidak akan disimpan sebagai foto milikmu.')),
     );
   }
 
@@ -1086,7 +1088,7 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () {},
+                      onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fitur komentar komunitas belum terhubung.'))),
                       icon: const Icon(Icons.send_rounded, color: _brand, size: 20),
                     ),
                   ],
