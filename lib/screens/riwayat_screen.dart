@@ -1107,7 +1107,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                         ),
                       ),
                       Text(
-                        '+${activity.points}',
+                        activity.points == 0 ? '0 poin' : '+${activity.points}',
                         style: const TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.bold,
@@ -1149,8 +1149,10 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                   if (activity.category == 'Disetor')
                     _detailRow(
                       Icons.eco_outlined,
-                      isEnglish ? 'Estimated CO₂e' : 'Estimasi CO₂e',
-                      '${activity.estimatedCo2eKg.toStringAsFixed(2)} kg',
+                      isEnglish
+                          ? 'Estimated avoided CO₂e'
+                          : 'Estimasi CO₂e yang dihindari',
+                      '${activity.estimatedCo2eKg.toStringAsFixed(2)} kg CO₂e',
                     ),
                   _detailRow(
                     Icons.info_outline_rounded,

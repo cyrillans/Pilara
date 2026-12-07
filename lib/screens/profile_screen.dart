@@ -8,6 +8,7 @@ import '../services/agenda_reminder_service.dart';
 import '../services/app_preferences.dart';
 import '../services/google_auth_service.dart';
 import '../services/pilara_api.dart';
+import 'privacy_security_screen.dart';
 import '../widgets/user_avatar.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -129,6 +130,129 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _showHelpCenter() async {
+    final questions = [
+      MapEntry('help_google_question', 'help_google_answer'),
+      MapEntry('help_pilala_question', 'help_pilala_answer'),
+      MapEntry('help_scan_question', 'help_scan_answer'),
+      MapEntry('help_points_question', 'help_points_answer'),
+      MapEntry('help_learning_question', 'help_learning_answer'),
+      MapEntry('help_events_question', 'help_events_answer'),
+    ];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final colors = Theme.of(sheetContext).colorScheme;
+        return FractionallySizedBox(
+          heightFactor: 0.9,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _strings.t('help_center'),
+                              style: Theme.of(sheetContext)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _strings.t('help_center_intro'),
+                              style: Theme.of(sheetContext)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: _strings.t('close'),
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: colors.outlineVariant),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    itemCount: questions.length,
+                    itemBuilder: (context, index) {
+                      final question = questions[index];
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        elevation: 0,
+                        color: colors.surfaceContainerLow,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: colors.outlineVariant),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ExpansionTile(
+                          tilePadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          ),
+                          childrenPadding: const EdgeInsets.fromLTRB(
+                            16,
+                            0,
+                            16,
+                            16,
+                          ),
+                          title: Text(
+                            _strings.t(question.key),
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          children: [
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _strings.t(question.value),
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  height: 1.5,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -810,9 +934,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           iconColor: const Color(0xFF4D87A9),
           title: _strings.t('help_center'),
           subtitle: _strings.t('help_description'),
-          onTap: () {
-            _showComingSoon(_strings.t('help_center'));
-          },
+          onTap: _showHelpCenter,
         ),
         _buildDivider(),
         _buildMenuItem(
@@ -822,7 +944,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           title: _strings.t('privacy_security'),
           subtitle: _strings.t('privacy_description'),
           onTap: () {
-            _showComingSoon(_strings.t('privacy_security'));
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const PrivacySecurityScreen(),
+              ),
+            );
           },
         ),
         _buildDivider(),
@@ -989,25 +1116,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // COMING SOON
-  // ============================================================
-
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$feature ${_strings.t('coming_soon')}',
-        ),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        duration: const Duration(seconds: 2),
       ),
     );
   }

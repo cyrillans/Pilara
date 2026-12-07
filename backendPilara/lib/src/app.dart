@@ -100,6 +100,36 @@ Handler createApp({
           _deleteTutorialProgress(request, repository, tokenSecret, tutorialId),
     )
     ..get(
+      '/api/me/weekly-challenge',
+      (request) => _weeklyChallenge(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/me/weekly-challenges/<challengeId>/join',
+      (request, challengeId) =>
+          _joinWeeklyChallenge(request, repository, tokenSecret, challengeId),
+    )
+    ..get(
+      '/api/me/weekly-challenges/history',
+      (request) => _weeklyChallengeHistory(request, repository, tokenSecret),
+    )
+    ..get(
+      '/api/admin/weekly-challenges',
+      (request) => _adminWeeklyChallenges(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/admin/weekly-challenges',
+      (request) => _createWeeklyChallenge(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/admin/weekly-challenges/<challengeId>/publish',
+      (request, challengeId) => _publishWeeklyChallenge(
+        request,
+        repository,
+        tokenSecret,
+        challengeId,
+      ),
+    )
+    ..get(
       '/api/me/events',
       (request) => _events(request, repository, tokenSecret),
     )
@@ -432,19 +462,27 @@ Future<Response> _activities(
   final allActivities = month == null
       ? activities
       : await repository.listActivities(userId: userId);
-  final totalPoints = activities.fold<int>(
+  final depositPoints = calculateDailyDepositPoints(
+    activities: allActivities,
+    timezoneOffsetMinutes: offsetMinutes,
+  );
+  final displayedActivities = activities.map((activity) {
+    if (activity['category'] != 'Disetor') return activity;
+    return {...activity, 'points': depositPoints[activity['id']! as int]!};
+  }).toList();
+  final totalPoints = displayedActivities.fold<int>(
     0,
     (sum, activity) => sum + (activity['points'] as int),
   );
-  final deposits = activities
+  final deposits = displayedActivities
       .where((activity) => activity['category'] == 'Disetor')
       .toList();
   return _jsonResponse(200, {
-    'activities': activities,
+    'activities': displayedActivities,
     'summary': {
       'totalPoints': totalPoints,
-      'totalActivities': activities.length,
-      'sortedCount': activities
+      'totalActivities': displayedActivities.length,
+      'sortedCount': displayedActivities
           .where((item) => item['category'] == 'Dipilah')
           .length,
       'depositedCount': deposits.length,
@@ -478,6 +516,17 @@ Future<Response> _createDeposit(
   if (userId == null) return _unauthorized();
   final body = await _readJson(request);
   if (body == null) return _badRequest();
+
+  final timezoneOffsetValue = body['timezoneOffsetMinutes'] ?? 0;
+  if (timezoneOffsetValue is! int ||
+      timezoneOffsetValue < -840 ||
+      timezoneOffsetValue > 840) {
+    return _error(
+      400,
+      'invalid_timezone_offset',
+      'Offset zona waktu harus antara -840 dan 840 menit.',
+    );
+  }
 
   final input = body['materials'];
   if (input is! List || input.isEmpty || input.length > maxDepositMaterials) {
@@ -527,11 +576,15 @@ Future<Response> _createDeposit(
 
   final activity = await repository.createDeposit(
     userId: userId,
-    deposit: Deposit(materials: materials, occurredAt: DateTime.now().toUtc()),
+    deposit: Deposit(
+      materials: materials,
+      occurredAt: DateTime.now().toUtc(),
+      timezoneOffsetMinutes: timezoneOffsetValue,
+    ),
   );
   return _jsonResponse(201, {
     'activity': activity,
-    'pointsAwarded': pointsPerDeposit,
+    'pointsAwarded': activity['points'],
   });
 }
 
@@ -582,6 +635,241 @@ Future<Response> _createActivity(
     ),
   );
   return _jsonResponse(201, {'activity': activity});
+}
+
+Future<Response> _weeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final now = DateTime.now().toUtc();
+  final challenge = await repository.currentWeeklyChallenge(now: now);
+  final progress = challenge == null
+      ? null
+      : await repository.weeklyChallengeProgress(
+          userId: userId,
+          challengeId: challenge.id,
+          now: now,
+        );
+  return _jsonResponse(200, {
+    'challenge': challenge?.toJson(),
+    'participation': progress == null
+        ? null
+        : {
+            'joinedAt': progress.joinedAt.toUtc().toIso8601String(),
+            'progress': progress.progress,
+            'completedAt': progress.completedAt?.toUtc().toIso8601String(),
+            'pointsAwarded': progress.pointsAwarded,
+          },
+  });
+}
+
+Future<Response> _joinWeeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+  final now = DateTime.now().toUtc();
+  final joined = await repository.joinWeeklyChallenge(
+    userId: userId,
+    challengeId: challengeId,
+    now: now,
+  );
+  if (!joined) {
+    return _error(
+      409,
+      'challenge_unavailable',
+      'Tantangan tidak aktif atau pendaftarannya sudah ditutup.',
+    );
+  }
+  final progress = await repository.weeklyChallengeProgress(
+    userId: userId,
+    challengeId: challengeId,
+    now: now,
+  );
+  return _jsonResponse(200, {'participation': progress?.toJson()});
+}
+
+Future<Response> _weeklyChallengeHistory(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final history = await repository.weeklyChallengeHistory(
+    userId: userId,
+    now: DateTime.now().toUtc(),
+  );
+  return _jsonResponse(200, {
+    'history': history.map((entry) => entry.toJson()).toList(),
+  });
+}
+
+Future<Response> _adminWeeklyChallenges(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  final now = DateTime.now().toUtc();
+  final challenges = await repository.listWeeklyChallenges();
+  return _jsonResponse(200, {
+    'weeklyChallenges': challenges.map((challenge) {
+      final status =
+          challenge.status == 'published' && !challenge.endsAt.isAfter(now)
+          ? 'expired'
+          : challenge.status;
+      return {...challenge.toJson(), 'status': status};
+    }).toList(),
+  });
+}
+
+Future<Response> _createWeeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final title = body['title'];
+  final description = body['description'];
+  final objectiveType = body['objectiveType'];
+  final target = body['target'];
+  final startsAt = _weeklyChallengeStart(body['startDate']);
+  if (title is! String || title.trim().isEmpty || title.trim().length > 100) {
+    return _error(
+      400,
+      'invalid_challenge_title',
+      'Judul tantangan harus berisi 1 sampai 100 karakter.',
+    );
+  }
+  if (description is! String ||
+      description.trim().isEmpty ||
+      description.trim().length > 500) {
+    return _error(
+      400,
+      'invalid_challenge_description',
+      'Petunjuk tantangan harus berisi 1 sampai 500 karakter.',
+    );
+  }
+  if (objectiveType is! String ||
+      !weeklyChallengeObjectiveTypes.contains(objectiveType)) {
+    return _error(
+      400,
+      'invalid_challenge_objective',
+      'Jenis target tantangan tidak didukung.',
+    );
+  }
+  final maxTarget = objectiveType == weeklyChallengeUniqueWasteTypes ? 4 : 100;
+  if (target is! int || target < 1 || target > maxTarget) {
+    return _error(
+      400,
+      'invalid_challenge_target',
+      'Target harus berupa angka antara 1 dan $maxTarget.',
+    );
+  }
+  if (startsAt == null) {
+    return _error(
+      400,
+      'invalid_challenge_start',
+      'Tanggal mulai harus hari Senin dengan format YYYY-MM-DD WIB.',
+    );
+  }
+
+  final challenge = await repository.createWeeklyChallenge(
+    title: title.trim(),
+    description: description.trim(),
+    objectiveType: objectiveType,
+    target: target,
+    startsAt: startsAt,
+    endsAt: startsAt.add(const Duration(days: 7)),
+  );
+  return _jsonResponse(201, {'challenge': challenge.toJson()});
+}
+
+Future<Response> _publishWeeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+  final now = DateTime.now().toUtc();
+  final challenge = await repository.publishWeeklyChallenge(
+    challengeId: challengeId,
+    now: now,
+  );
+  if (challenge != null) {
+    return _jsonResponse(200, {'challenge': challenge.toJson()});
+  }
+  final exists = (await repository.listWeeklyChallenges()).any(
+    (item) => item.id == challengeId,
+  );
+  if (!exists) {
+    return _error(404, 'challenge_not_found', 'Tantangan tidak ditemukan.');
+  }
+  return _error(
+    409,
+    'challenge_schedule_unavailable',
+    'Pekan tantangan sudah berakhir atau jadwal bertabrakan dengan tantangan lain.',
+  );
+}
+
+Future<Response?> _adminAuthorizationError(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final userId = _userIdFromRequest(request, tokenSecret);
+  if (userId == null) return _unauthorized();
+  final user = await repository.findUserById(userId);
+  if (user == null) return _unauthorized();
+  if (!user.isAdmin) {
+    return _error(403, 'admin_required', 'Akses khusus admin diperlukan.');
+  }
+  return null;
+}
+
+DateTime? _weeklyChallengeStart(Object? value) {
+  if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    return null;
+  }
+  final date = DateTime.tryParse('${value}T00:00:00Z');
+  if (date == null ||
+      date.toIso8601String().substring(0, 10) != value ||
+      date.weekday != DateTime.monday) {
+    return null;
+  }
+  return date.subtract(const Duration(hours: 7));
 }
 
 Future<Response> _tutorialProgress(

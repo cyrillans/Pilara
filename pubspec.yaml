@@ -14,7 +14,6 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-  tflite_flutter: ^0.12.1
   camera: ^0.12.1
   image: ^4.10.1
   flutter_map: ^8.3.2
@@ -32,6 +31,8 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   flutter_timezone: ^5.1.1
   timezone: ^0.11.2
+  local_auth: ^3.0.2
+  permission_handler: ^13.0.2
 
 dev_dependencies:
   flutter_test:
@@ -59,5 +60,3 @@ flutter:
     - assets/images/cangkang_telur.jpg
     - assets/images/tanam_langsung.jpg
     - assets/images/pengering.jpg
-    - assets/models/model.tflite
-    - assets/models/labels.txt

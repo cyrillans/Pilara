@@ -29,30 +29,32 @@ class ArticleDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
 
       // ============================================================
       // APP BAR
       // ============================================================
 
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Colors.black87,
+            color: colors.onSurface,
           ),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
-        title: const Text(
+        title: Text(
           'Detail Artikel',
           style: TextStyle(
-            color: Colors.black87,
+            color: colors.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -142,10 +144,11 @@ class ArticleDetailScreen extends StatelessWidget {
 
                   Text(
                     article.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.bold,
                       height: 1.25,
+                      color: colors.onSurface,
                     ),
                   ),
 
@@ -162,10 +165,10 @@ class ArticleDetailScreen extends StatelessWidget {
                     decoration: BoxDecoration(
                       border: Border(
                         top: BorderSide(
-                          color: Colors.grey.shade200,
+                          color: colors.outlineVariant,
                         ),
                         bottom: BorderSide(
-                          color: Colors.grey.shade200,
+                          color: colors.outlineVariant,
                         ),
                       ),
                     ),
@@ -257,10 +260,10 @@ class ArticleDetailScreen extends StatelessWidget {
 
                   Text(
                     article.introduction,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       height: 1.7,
-                      color: Colors.black87,
+                      color: colors.onSurface,
                     ),
                   ),
 
@@ -363,10 +366,12 @@ class ArticleDetailScreen extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
+                        color: theme.brightness == Brightness.dark
+                            ? colors.surfaceContainerHighest
+                            : Colors.grey.shade50,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: Colors.grey.shade200,
+                          color: colors.outlineVariant,
                         ),
                       ),
                       child: Column(
@@ -392,19 +397,20 @@ class ArticleDetailScreen extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'Sumber artikel',
                                       style: TextStyle(
-                                        color: Colors.grey,
                                         fontSize: 12,
+                                        color: colors.onSurfaceVariant,
                                       ),
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
                                       article.sourceName,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w600,
+                                        color: colors.onSurface,
                                       ),
                                     ),
                                   ],
@@ -482,6 +488,7 @@ class _ArticleSectionWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(
         bottom: 25,
@@ -495,10 +502,11 @@ class _ArticleSectionWidget extends StatelessWidget {
 
           Text(
             section.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.bold,
               height: 1.3,
+              color: colors.onSurface,
             ),
           ),
 
@@ -510,10 +518,10 @@ class _ArticleSectionWidget extends StatelessWidget {
 
           Text(
             section.content,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               height: 1.7,
-              color: Colors.black87,
+              color: colors.onSurface,
             ),
           ),
         ],

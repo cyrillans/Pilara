@@ -545,29 +545,139 @@ void main() {
     expect(invalidTimezoneOffset.statusCode, 400);
   });
 
-  test(
-    'deposits validate materials and award ten points once per record',
-    () async {
-      final unauthorized = await app(
-        request(
-          'POST',
-          '/api/me/deposits',
-          body: {
-            'materials': [
-              {'material': 'paper', 'weightKg': 1},
-            ],
-          },
-        ),
-      );
-      expect(unauthorized.statusCode, 401);
+  test('deposits award points only for the first local-day deposit', () async {
+    final unauthorized = await app(
+      request(
+        'POST',
+        '/api/me/deposits',
+        body: {
+          'materials': [
+            {'material': 'paper', 'weightKg': 1},
+          ],
+        },
+      ),
+    );
+    expect(unauthorized.statusCode, 401);
 
+    final registration = await app(
+      request(
+        'POST',
+        '/api/auth/register',
+        body: {
+          'name': 'Deposit User',
+          'email': 'deposit@example.com',
+          'password': 'correct-horse-battery',
+        },
+      ),
+    );
+    token =
+        (jsonDecode(await registration.readAsString()) as Map)['token']
+            as String;
+
+    final invalid = await app(
+      request(
+        'POST',
+        '/api/me/deposits',
+        bearerToken: token,
+        body: {
+          'timezoneOffsetMinutes': 420,
+          'materials': [
+            {'material': 'paper', 'weightKg': 0},
+          ],
+        },
+      ),
+    );
+    expect(invalid.statusCode, 400);
+
+    final invalidTimezoneOffset = await app(
+      request(
+        'POST',
+        '/api/me/deposits',
+        bearerToken: token,
+        body: {
+          'timezoneOffsetMinutes': 841,
+          'materials': [
+            {'material': 'paper', 'weightKg': 1},
+          ],
+        },
+      ),
+    );
+    expect(invalidTimezoneOffset.statusCode, 400);
+
+    final created = await app(
+      request(
+        'POST',
+        '/api/me/deposits',
+        bearerToken: token,
+        body: {
+          'timezoneOffsetMinutes': 420,
+          'materials': [
+            {'material': 'paper', 'weightKg': 1.5},
+            {'material': 'mixedPlastic', 'weightKg': 2},
+          ],
+        },
+      ),
+    );
+    expect(created.statusCode, 201);
+    final createdBody = jsonDecode(await created.readAsString());
+    expect(createdBody['pointsAwarded'], pointsPerDeposit);
+    expect(createdBody['activity']['points'], pointsPerDeposit);
+    expect(createdBody['activity']['materials'], hasLength(2));
+    expect(createdBody['activity']['weightKg'], 3.5);
+    expect(
+      createdBody['activity']['estimatedCo2eKg'],
+      closeTo(8.071009, 0.000001),
+    );
+
+    final secondDeposit = await app(
+      request(
+        'POST',
+        '/api/me/deposits',
+        bearerToken: token,
+        body: {
+          'materials': [
+            {'material': 'paper', 'weightKg': 1},
+          ],
+        },
+      ),
+    );
+    expect(secondDeposit.statusCode, 201);
+    expect(jsonDecode(await secondDeposit.readAsString())['pointsAwarded'], 0);
+
+    final history = await app(
+      request(
+        'GET',
+        '/api/me/activities?timezoneOffsetMinutes=420',
+        bearerToken: token,
+      ),
+    );
+    final historyBody = jsonDecode(await history.readAsString());
+    expect(historyBody['summary']['totalPoints'], 10);
+    expect(
+      (historyBody['activities'] as List)
+          .map((activity) => activity['points'])
+          .toSet(),
+      {0, 10},
+    );
+    expect(historyBody['summary']['depositedCount'], 2);
+    expect(historyBody['summary']['depositedWeightKg'], 4.5);
+    expect(
+      historyBody['summary']['estimatedCo2eKg'],
+      closeTo(12.061626, 0.000001),
+    );
+    expect(historyBody['summary']['currentDepositStreak'], 1);
+  });
+
+  test(
+    'legacy deposit history is normalized to one reward per local day',
+    () async {
       final registration = await app(
         request(
           'POST',
           '/api/auth/register',
           body: {
             'name': 'Deposit User',
-            'email': 'deposit@example.com',
+            'email': 'legacy-deposit@example.com',
             'password': 'correct-horse-battery',
           },
         ),
@@ -575,79 +685,45 @@ void main() {
       token =
           (jsonDecode(await registration.readAsString()) as Map)['token']
               as String;
+      final userId = (await repository.findUserByEmail(
+        'legacy-deposit@example.com',
+      ))!.id;
 
-      final invalid = await app(
-        request(
-          'POST',
-          '/api/me/deposits',
-          bearerToken: token,
-          body: {
-            'materials': [
-              {'material': 'paper', 'weightKg': 0},
-            ],
-          },
-        ),
-      );
-      expect(invalid.statusCode, 400);
+      repository
+        ..addDepositForTest(
+          userId: userId,
+          occurredAt: DateTime.utc(2026, 4, 1, 1),
+          points: pointsPerDeposit,
+          timezoneOffsetMinutes: 420,
+        )
+        ..addDepositForTest(
+          userId: userId,
+          occurredAt: DateTime.utc(2026, 4, 1, 4),
+          points: pointsPerDeposit,
+          timezoneOffsetMinutes: 420,
+        )
+        ..addDepositForTest(
+          userId: userId,
+          occurredAt: DateTime.utc(2026, 4, 1, 17),
+          points: pointsPerDeposit,
+          timezoneOffsetMinutes: 420,
+        );
 
-      final created = await app(
-        request(
-          'POST',
-          '/api/me/deposits',
-          bearerToken: token,
-          body: {
-            'materials': [
-              {'material': 'paper', 'weightKg': 1.5},
-              {'material': 'mixedPlastic', 'weightKg': 2},
-            ],
-          },
-        ),
-      );
-      expect(created.statusCode, 201);
-      final createdBody = jsonDecode(await created.readAsString());
-      expect(createdBody['pointsAwarded'], pointsPerDeposit);
-      expect(createdBody['activity']['points'], pointsPerDeposit);
-      expect(createdBody['activity']['materials'], hasLength(2));
-      expect(createdBody['activity']['weightKg'], 3.5);
-      expect(
-        createdBody['activity']['estimatedCo2eKg'],
-        closeTo(8.071009, 0.000001),
-      );
-
-      final secondDeposit = await app(
-        request(
-          'POST',
-          '/api/me/deposits',
-          bearerToken: token,
-          body: {
-            'materials': [
-              {'material': 'paper', 'weightKg': 1},
-            ],
-          },
-        ),
-      );
-      expect(secondDeposit.statusCode, 201);
-      expect(
-        jsonDecode(await secondDeposit.readAsString())['pointsAwarded'],
-        pointsPerDeposit,
-      );
-
-      final history = await app(
+      final response = await app(
         request(
           'GET',
           '/api/me/activities?timezoneOffsetMinutes=420',
           bearerToken: token,
         ),
       );
-      final historyBody = jsonDecode(await history.readAsString());
-      expect(historyBody['summary']['totalPoints'], 20);
-      expect(historyBody['summary']['depositedCount'], 2);
-      expect(historyBody['summary']['depositedWeightKg'], 4.5);
+      final body = jsonDecode(await response.readAsString());
+      expect(body['summary']['totalPoints'], 20);
       expect(
-        historyBody['summary']['estimatedCo2eKg'],
-        closeTo(12.061626, 0.000001),
+        (body['activities'] as List)
+            .map((activity) => activity['points'])
+            .toList(),
+        [10, 0, 10],
       );
-      expect(historyBody['summary']['currentDepositStreak'], 1);
     },
   );
 
@@ -1031,6 +1107,311 @@ void main() {
       'invalid_agenda_reminder',
     );
   });
+
+  test('weekly challenge participation tracks scans and awards once', () async {
+    final registration = await app(
+      request(
+        'POST',
+        '/api/auth/register',
+        body: {
+          'name': 'Challenge User',
+          'email': 'challenge@example.com',
+          'password': 'correct-horse-battery',
+        },
+      ),
+    );
+    token =
+        (jsonDecode(await registration.readAsString()) as Map)['token']
+            as String;
+    final now = DateTime.now().toUtc();
+    repository.addWeeklyChallengeForTest(
+      id: 'active-week',
+      startsAt: now.subtract(const Duration(minutes: 1)),
+      endsAt: now.add(const Duration(days: 7)),
+      objectiveType: weeklyChallengeScanCount,
+      target: 2,
+    );
+
+    final joined = await app(
+      request(
+        'POST',
+        '/api/me/weekly-challenges/active-week/join',
+        bearerToken: token,
+      ),
+    );
+    expect(joined.statusCode, 200);
+
+    for (final wasteType in ['Organik', 'Anorganik']) {
+      final scan = await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': wasteType},
+        ),
+      );
+      expect(scan.statusCode, 201);
+    }
+
+    final current = await app(
+      request('GET', '/api/me/weekly-challenge', bearerToken: token),
+    );
+    final participation =
+        (jsonDecode(await current.readAsString()) as Map)['participation']
+            as Map;
+    expect(participation['progress'], 2);
+    expect(participation['pointsAwarded'], pointsPerWeeklyChallenge);
+    expect(participation['completedAt'], isA<String>());
+
+    final repeatedRead = await app(
+      request('GET', '/api/me/weekly-challenge', bearerToken: token),
+    );
+    expect(
+      (jsonDecode(await repeatedRead.readAsString())
+          as Map)['participation']['pointsAwarded'],
+      pointsPerWeeklyChallenge,
+    );
+    final activities = await app(
+      request('GET', '/api/me/activities', bearerToken: token),
+    );
+    final records =
+        (jsonDecode(await activities.readAsString()) as Map)['activities']
+            as List;
+    expect(
+      records.where((item) => item['category'] == 'Tantangan'),
+      hasLength(1),
+    );
+
+    final history = await app(
+      request('GET', '/api/me/weekly-challenges/history', bearerToken: token),
+    );
+    expect(
+      (jsonDecode(await history.readAsString()) as Map)['history'],
+      hasLength(1),
+    );
+  });
+
+  test('unique-category challenge requires distinct scan categories', () async {
+    final registration = await app(
+      request(
+        'POST',
+        '/api/auth/register',
+        body: {
+          'name': 'Category User',
+          'email': 'category-challenge@example.com',
+          'password': 'correct-horse-battery',
+        },
+      ),
+    );
+    token =
+        (jsonDecode(await registration.readAsString()) as Map)['token']
+            as String;
+    final now = DateTime.now().toUtc();
+    repository.addWeeklyChallengeForTest(
+      id: 'unique-week',
+      startsAt: now.subtract(const Duration(minutes: 1)),
+      endsAt: now.add(const Duration(days: 7)),
+      objectiveType: weeklyChallengeUniqueWasteTypes,
+      target: 2,
+    );
+    await app(
+      request(
+        'POST',
+        '/api/me/weekly-challenges/unique-week/join',
+        bearerToken: token,
+      ),
+    );
+    for (var index = 0; index < 2; index++) {
+      await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': 'Organik'},
+        ),
+      );
+    }
+
+    final repeatedCategory = await app(
+      request('GET', '/api/me/weekly-challenge', bearerToken: token),
+    );
+    final incomplete =
+        (jsonDecode(await repeatedCategory.readAsString())
+                as Map)['participation']
+            as Map;
+    expect(incomplete['progress'], 1);
+    expect(incomplete['pointsAwarded'], 0);
+
+    await app(
+      request(
+        'POST',
+        '/api/me/activities',
+        bearerToken: token,
+        body: {'wasteType': 'B3'},
+      ),
+    );
+    final completed = await app(
+      request('GET', '/api/me/weekly-challenge', bearerToken: token),
+    );
+    expect(
+      (jsonDecode(await completed.readAsString())
+          as Map)['participation']['pointsAwarded'],
+      pointsPerWeeklyChallenge,
+    );
+  });
+
+  test(
+    'weekly challenge administration enforces roles and schedules',
+    () async {
+      final registration = await app(
+        request(
+          'POST',
+          '/api/auth/register',
+          body: {
+            'name': 'Admin Candidate',
+            'email': 'challenge-admin@example.com',
+            'password': 'correct-horse-battery',
+          },
+        ),
+      );
+      token =
+          (jsonDecode(await registration.readAsString()) as Map)['token']
+              as String;
+      final denied = await app(
+        request('GET', '/api/admin/weekly-challenges', bearerToken: token),
+      );
+      expect(denied.statusCode, 403);
+
+      repository.setUserAsAdminForTest(1);
+      final localNow = DateTime.now().toUtc().add(const Duration(hours: 7));
+      final daysUntilMonday = (DateTime.monday - localNow.weekday + 7) % 7;
+      final monday = DateTime.utc(
+        localNow.year,
+        localNow.month,
+        localNow.day,
+      ).add(Duration(days: daysUntilMonday == 0 ? 7 : daysUntilMonday));
+      String dateString(DateTime date) =>
+          '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+      Map<String, Object?> challengeBody(String startDate) => {
+        'title': 'Pilah dua kategori',
+        'description': 'Lakukan pemilahan dari fitur scan.',
+        'objectiveType': weeklyChallengeScanCount,
+        'target': 2,
+        'startDate': startDate,
+      };
+
+      final invalidWeekday = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: challengeBody(dateString(monday.add(const Duration(days: 1)))),
+        ),
+      );
+      expect(invalidWeekday.statusCode, 400);
+
+      final firstDraft = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: challengeBody(dateString(monday)),
+        ),
+      );
+      expect(firstDraft.statusCode, 201);
+      final first =
+          (jsonDecode(await firstDraft.readAsString()) as Map)['challenge']
+              as Map;
+      expect(
+        DateTime.parse(first['startsAt'] as String),
+        DateTime.utc(
+          monday.year,
+          monday.month,
+          monday.day,
+        ).subtract(const Duration(hours: 7)),
+      );
+
+      final secondDraft = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: challengeBody(dateString(monday)),
+        ),
+      );
+      final second =
+          (jsonDecode(await secondDraft.readAsString()) as Map)['challenge']
+              as Map;
+      final published = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/${first['id']}/publish',
+          bearerToken: token,
+        ),
+      );
+      expect(published.statusCode, 200);
+      final upcoming = await app(
+        request('GET', '/api/me/weekly-challenge', bearerToken: token),
+      );
+      expect(
+        (jsonDecode(await upcoming.readAsString()) as Map)['challenge']['id'],
+        first['id'],
+      );
+      final currentMonday = DateTime.utc(
+        localNow.year,
+        localNow.month,
+        localNow.day,
+      ).subtract(Duration(days: localNow.weekday - DateTime.monday));
+      final currentDraft = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: challengeBody(dateString(currentMonday)),
+        ),
+      );
+      final currentChallenge =
+          (jsonDecode(await currentDraft.readAsString()) as Map)['challenge']
+              as Map;
+      final currentPublished = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/${currentChallenge['id']}/publish',
+          bearerToken: token,
+        ),
+      );
+      expect(currentPublished.statusCode, 200);
+      final current = await app(
+        request('GET', '/api/me/weekly-challenge', bearerToken: token),
+      );
+      final currentBody = jsonDecode(await current.readAsString()) as Map;
+      expect(currentBody['challenge']['id'], currentChallenge['id']);
+      expect(currentBody['participation'], isNull);
+      final joinedCurrent = await app(
+        request(
+          'POST',
+          '/api/me/weekly-challenges/${currentChallenge['id']}/join',
+          bearerToken: token,
+        ),
+      );
+      expect(joinedCurrent.statusCode, 200);
+      expect(
+        (jsonDecode(await joinedCurrent.readAsString())
+            as Map)['participation']['progress'],
+        0,
+      );
+      final overlapping = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/${second['id']}/publish',
+          bearerToken: token,
+        ),
+      );
+      expect(overlapping.statusCode, 409);
+    },
+  );
 
   test('event registrations persist and enforce capacity', () async {
     final startsAt = DateTime.now().toUtc().add(const Duration(days: 2));

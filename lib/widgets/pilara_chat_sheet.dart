@@ -11,7 +11,6 @@ import '../services/kebersihan_ai_service.dart';
 import '../services/pilara_api.dart';
 
 const Color _chatDarkText = Color(0xFF1F2A24);
-const Color _chatMutedText = Color(0xFF6B7A72);
 
 Future<void> showPilaraChat(
   BuildContext context, {
@@ -261,6 +260,11 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings(widget.lang);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = theme.colorScheme.surface;
+    final onSurface = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -268,9 +272,9 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
       ),
       child: Container(
         height: MediaQuery.of(context).size.height * 0.75,
-        decoration: const BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: Column(
           children: [
@@ -286,8 +290,10 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: AppColors.mint,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? theme.colorScheme.primaryContainer
+                          : AppColors.mint,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -299,15 +305,15 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
                   const SizedBox(width: 12),
                   Text(
                     strings.t('chat_title'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: _chatDarkText,
+                      color: onSurface,
                     ),
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: _chatDarkText),
+                    icon: Icon(Icons.close_rounded, color: onSurface),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -342,7 +348,7 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
                 16 + MediaQuery.of(context).padding.bottom,
               ),
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: surface,
                 border: Border(
                   top: BorderSide(color: Colors.grey.withValues(alpha: 0.15)),
                 ),
@@ -360,16 +366,17 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
                     child: TextField(
                       controller: _controller,
                       readOnly: _setupError != null,
+                      style: TextStyle(color: onSurface),
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendMessage(),
                       decoration: InputDecoration(
                         hintText: strings.t('chat_hint'),
-                        hintStyle: const TextStyle(
-                          color: _chatMutedText,
+                        hintStyle: TextStyle(
+                          color: muted,
                           fontSize: 13,
                         ),
                         filled: true,
-                        fillColor: AppColors.background,
+                        fillColor: theme.colorScheme.surfaceContainerHighest,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 12,
@@ -413,6 +420,12 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
     Uint8List? imageBytes,
     bool isError = false,
   }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final aiBubbleColor =
+        isDark ? theme.colorScheme.surfaceContainerHighest : AppColors.mint;
+    final aiTextColor = isDark ? theme.colorScheme.onSurface : _chatDarkText;
+
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -426,7 +439,7 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
               ? const Color(0xFFFFEBEE)
               : isUser
                   ? AppColors.primaryGreen
-                  : AppColors.mint,
+                  : aiBubbleColor,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(20),
             topRight: const Radius.circular(20),
@@ -456,7 +469,7 @@ class _PilaraChatSheetState extends State<PilaraChatSheet> {
                     ? Colors.red.shade800
                     : isUser
                         ? AppColors.white
-                        : _chatDarkText,
+                        : aiTextColor,
                 fontSize: 14,
                 height: 1.4,
               ),

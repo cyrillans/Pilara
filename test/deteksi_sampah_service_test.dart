@@ -1,27 +1,49 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:pilara/services/deteksi_sampah_service.dart';
 
 void main() {
-  group('DeteksiSampahService.parseResponse', () {
-    test('parses valid waste identification JSON', () {
-      final result = DeteksiSampahService.parseResponse(
-        '{"objectName":"Kulit pisang","category":"Organik",'
-        '"processingMethod":"Jadikan kompos."}',
-      );
+  test('Gemini image preparation resizes and encodes a JPEG', () {
+    final source = img.Image(width: 1600, height: 800);
+    final input = Uint8List.fromList(img.encodePng(source));
 
-      expect(result.objectName, 'Kulit pisang');
-      expect(result.category, 'Organik');
-      expect(result.processingMethod, 'Jadikan kompos.');
-    });
+    final prepared = DeteksiSampahService.prepareImageForGemini(input);
+    final decoded = img.decodeImage(prepared);
 
-    test('rejects categories outside the supported waste types', () {
-      expect(
-        () => DeteksiSampahService.parseResponse(
-          '{"objectName":"Baterai","category":"Lainnya",'
-          '"processingMethod":"Bawa ke fasilitas B3."}',
-        ),
-        throwsFormatException,
-      );
-    });
+    expect(decoded?.width, 1024);
+    expect(decoded?.height, 512);
+    expect(prepared.sublist(0, 2), [0xFF, 0xD8]);
+  });
+
+  test('Gemini response parser accepts a valid waste classification', () {
+    final result = DeteksiSampahService.parseResponse(
+      '{"objectName":"Botol plastik","category":"Anorganik",'
+      '"processingMethod":"Bilas lalu pilah untuk didaur ulang."}',
+    );
+
+    expect(result.objectName, 'Botol plastik');
+    expect(result.category, 'Anorganik');
+    expect(result.processingMethod, 'Bilas lalu pilah untuk didaur ulang.');
+  });
+
+  test('Gemini response parser accepts the residual waste category', () {
+    final result = DeteksiSampahService.parseResponse(
+      '{"objectName":"Kemasan campuran","category":"Lainnya",'
+      '"processingMethod":"Buang sesuai fasilitas residu setempat."}',
+    );
+
+    expect(result.category, 'Lainnya');
+  });
+
+  test('Gemini response parser rejects unsupported waste categories', () {
+    expect(
+      () => DeteksiSampahService.parseResponse(
+        '{"objectName":"Sampah","category":"Residu",'
+        '"processingMethod":"Pilah."}',
+      ),
+      throwsFormatException,
+    );
   });
 }

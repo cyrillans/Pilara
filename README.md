@@ -30,15 +30,17 @@ memerlukan konfigurasi Firebase tersendiri.
 Scan AI baru yang berhasil memberi 1 poin. Menyelesaikan seluruh langkah sebuah
 materi belajar memberi 10 poin satu kali per materi. Level 1 dimulai pada 100
 poin dan setiap level berikutnya membutuhkan 100 poin tambahan tanpa batas
-maksimum. Poin hanya berlaku untuk aktivitas baru setelah aturan ini diterapkan;
-riwayat lama tidak dihitung ulang. Poin tantangan mingguan direncanakan sebesar
-25 setelah penyelesaian dapat diverifikasi oleh backend. Satu catatan setoran
-mandiri memberi 10 poin, terlepas dari jumlah material di dalamnya. Berat wajib
-dicatat untuk setiap material. Streak dihitung dari hari kalender lokal dengan
-setidaknya satu setoran; satu setoran hanya dihitung sekali per hari.
-Beranda menampilkan jumlah setoran, total berat, dan estimasi CO₂e. Estimasi
-memakai faktor EPA WARM sebagai materi edukasi, bukan dampak terverifikasi;
-setoran dilaporkan sendiri dan tidak diverifikasi.
+maksimum. Poin scan dan tutorial pada aktivitas lama tidak dihitung ulang.
+Hanya setoran mandiri pertama pada setiap hari kalender lokal yang memberi 10
+poin; riwayat setoran diselaraskan dengan aturan ini. Poin tantangan mingguan
+direncanakan sebesar 25 setelah penyelesaian dapat diverifikasi oleh backend.
+Berat wajib dicatat untuk setiap material. Streak dihitung dari hari kalender
+lokal dengan setidaknya satu setoran.
+Beranda menampilkan jumlah setoran, total berat, dan estimasi CO₂e yang
+dihindari. Estimasi memakai faktor EPA WARM yang membandingkan daur ulang atau
+pengomposan dengan rata-rata penimbunan sampah di AS; bukan emisi langsung dari
+setoran atau pengukuran dampak lokal. Setoran dilaporkan sendiri dan tidak
+diverifikasi.
 
 Sakelar notifikasi di Profil mengatur pengingat agenda lokal pada perangkat.
 Izin notifikasi sistem diperlukan untuk mengaktifkan atau menjadwalkan pengingat.

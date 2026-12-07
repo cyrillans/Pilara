@@ -23,6 +23,10 @@ void main() {
         home: DepositScreen(),
       ),
     );
+    expect(
+      find.textContaining('3 kg kertas campuran × 3,990617 kg CO₂e/kg'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Tambah material'));
     await tester.pumpAndSettle();
 

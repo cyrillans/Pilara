@@ -82,7 +82,7 @@ class AppStrings {
       'join_short': 'Ikut',
       'leave_short': 'Batal',
       'event_full': 'Penuh',
-      'events_empty': 'Belum ada acara',
+      'events_empty': 'Segera hadir di versi mendatang.',
       'events_load_error': 'Acara gagal dimuat. Coba lagi.',
       'retry': 'Coba lagi',
       'activity_empty_title': 'Belum ada aktivitas',
@@ -132,8 +132,63 @@ class AppStrings {
       'notification_update_failed': 'Pengaturan notifikasi gagal diperbarui',
       'help_center': 'Pusat Bantuan',
       'help_description': 'Pertanyaan dan panduan penggunaan',
+      'help_center_intro': 'Pilih pertanyaan untuk melihat jawabannya.',
+      'help_google_question': 'Kenapa pemilih akun Google tidak muncul?',
+      'help_google_answer':
+          'Jika kamu sudah masuk di perangkat ini, Pilara dapat memakai sesi Google yang tersimpan tanpa menampilkan pemilih akun. Untuk mengganti akun, keluar dari Pilara terlebih dahulu lalu masuk kembali dengan akun yang diinginkan. Login memerlukan koneksi internet.',
+      'help_pilala_question':
+          'Apa yang harus dilakukan jika Pilala tidak merespons?',
+      'help_pilala_answer':
+          'Pastikan koneksi internet aktif, lalu coba kirim pesan atau foto sekali lagi. Jawaban AI bisa keliru; gunakan hasil sebagai panduan dan ikuti aturan pengelolaan sampah setempat, terutama untuk sampah berbahaya.',
+      'help_scan_question': 'Apa arti kategori hasil pemindaian?',
+      'help_scan_answer':
+          'Organik mencakup sisa makanan dan daun; Anorganik mencakup plastik, kertas, kaca, dan logam; B3 mencakup benda seperti baterai, lampu fluoresen, pestisida, cat, atau obat kedaluwarsa; Lainnya digunakan untuk residu atau benda yang tidak sesuai kategori lain. Hasil AI adalah perkiraan dan dapat keliru.',
+      'help_points_question':
+          'Bagaimana poin, setoran, dan estimasi dampak dihitung?',
+      'help_points_answer':
+          'Pemindaian AI yang berhasil memberi 1 poin. Menyelesaikan semua langkah satu tutorial memberi 10 poin satu kali. Hanya setoran mandiri pertama pada setiap hari kalender lokal yang memberi 10 poin; setoran berikutnya tetap tercatat tetapi mendapat 0. Riwayat setoran juga diselaraskan dengan aturan ini. Estimasi CO₂e menunjukkan emisi yang mungkin dihindari dibandingkan rata-rata penimbunan sampah di AS menurut EPA WARM; angka ini bukan emisi langsung dari setoran atau pengukuran dampak di Indonesia.',
+      'help_learning_question': 'Apakah progres belajar saya tersimpan?',
+      'help_learning_answer':
+          'Progres tutorial tersimpan pada akun Pilara yang sedang masuk dan dapat dimuat kembali saat akun digunakan lagi. Menyelesaikan seluruh langkah sebuah tutorial memberi 10 poin satu kali untuk materi tersebut.',
+      'help_events_question':
+          'Bagaimana pendaftaran agenda dan pengingat bekerja?',
+      'help_events_answer':
+          'Kamu dapat mendaftar ke agenda mendatang yang masih membuka pendaftaran dan belum penuh. Pengingat dijadwalkan secara lokal di perangkat ini; izinkan notifikasi sistem dan aktifkan pengingat di Profil agar pengingat dapat ditampilkan.',
       'privacy_security': 'Privasi & Keamanan',
-      'privacy_description': 'Kelola keamanan akun kamu',
+      'privacy_description': 'Kelola kunci aplikasi dan izin perangkat',
+      'app_lock_title': 'Kunci aplikasi',
+      'app_lock_description':
+          'Minta biometrik atau PIN perangkat setelah aplikasi berada di latar selama 1 menit.',
+      'app_lock_auth_reason':
+          'Verifikasi untuk mengubah setelan kunci aplikasi',
+      'app_lock_unlock_reason': 'Verifikasi identitas untuk membuka Pilara',
+      'app_lock_screen_title': 'Pilara terkunci',
+      'app_lock_screen_description': 'Verifikasi identitas untuk melanjutkan.',
+      'app_lock_unlock': 'Buka Pilara',
+      'app_lock_auth_failed': 'Verifikasi gagal. Coba lagi.',
+      'app_lock_auth_cancelled':
+          'Verifikasi dibatalkan; pengaturan tidak diubah.',
+      'app_lock_unsupported':
+          'Aktifkan biometrik atau kunci layar perangkat untuk memakai fitur ini.',
+      'permission_section_title': 'Izin perangkat',
+      'permission_section_description':
+          'Tinjau dan ubah izin aplikasi di pengaturan perangkat.',
+      'permission_camera': 'Kamera',
+      'permission_camera_description':
+          'Untuk mengambil foto sampah yang akan dipindai.',
+      'permission_location': 'Lokasi',
+      'permission_location_description':
+          'Untuk menemukan titik pilah terdekat.',
+      'permission_notifications': 'Notifikasi',
+      'permission_notifications_description':
+          'Untuk menampilkan pengingat agenda.',
+      'permission_granted': 'Diizinkan',
+      'permission_not_granted': 'Belum diizinkan',
+      'permission_checking': 'Memeriksa izin...',
+      'permission_check_failed': 'Tidak dapat memeriksa izin',
+      'open_device_settings': 'Buka pengaturan perangkat',
+      'open_device_settings_failed':
+          'Tidak dapat membuka pengaturan perangkat.',
       'about': 'Tentang Pilara',
       'about_description': 'Informasi aplikasi',
       'logout': 'Keluar dari Akun',
@@ -232,7 +287,7 @@ class AppStrings {
       'join_short': 'Join',
       'leave_short': 'Cancel',
       'event_full': 'Full',
-      'events_empty': 'No events available',
+      'events_empty': 'Coming in a future version.',
       'events_load_error': 'Could not load events. Try again.',
       'retry': 'Try again',
       'activity_empty_title': 'No activity yet',
@@ -281,8 +336,57 @@ class AppStrings {
       'notification_update_failed': 'Could not update notification settings',
       'help_center': 'Help Center',
       'help_description': 'Questions and usage guides',
+      'help_center_intro': 'Choose a question to see its answer.',
+      'help_google_question': 'Why does the Google account picker not appear?',
+      'help_google_answer':
+          'If you are already signed in on this device, Pilara may reuse the saved Google session without showing the account picker. To switch accounts, sign out of Pilara first, then sign in again with the desired account. Sign-in requires an internet connection.',
+      'help_pilala_question': 'What should I do if Pilala does not respond?',
+      'help_pilala_answer':
+          'Check your internet connection, then try sending the message or photo again. AI answers can be mistaken; use them as guidance and follow local waste-handling rules, especially for hazardous waste.',
+      'help_scan_question': 'What do the scan result categories mean?',
+      'help_scan_answer':
+          'Organic includes food scraps and leaves; Inorganic includes plastic, paper, glass, and metal; B3 (hazardous) includes items such as batteries, fluorescent lamps, pesticides, paint, or expired medicine; Other is for residual waste or items that do not fit another category. AI results are estimates and can be wrong.',
+      'help_points_question':
+          'How are points, deposits, and impact estimates calculated?',
+      'help_points_answer':
+          'A successful AI scan earns 1 point. Completing every step in a tutorial earns 10 points once for that tutorial. Only the first self-reported deposit on each local calendar day earns 10 points; later deposits are still recorded but earn 0. Deposit history is normalized to this rule as well. CO₂e is potential emissions avoided compared with the US average landfill baseline in EPA WARM; it is not direct emissions from the deposit or a measured impact in Indonesia.',
+      'help_learning_question': 'Is my learning progress saved?',
+      'help_learning_answer':
+          'Tutorial progress is saved to the Pilara account you are signed into and can be loaded again when you use that account. Completing every step in a tutorial earns 10 points once for that tutorial.',
+      'help_events_question': 'How do event registration and reminders work?',
+      'help_events_answer':
+          'You can register for upcoming events while registration is open and capacity remains. Reminders are scheduled locally on this device; allow system notifications and enable reminders in Profile to receive them.',
       'privacy_security': 'Privacy & Security',
-      'privacy_description': 'Manage your account security',
+      'privacy_description': 'Manage app lock and device permissions',
+      'app_lock_title': 'App lock',
+      'app_lock_description':
+          'Require biometrics or your device PIN after the app has been in the background for 1 minute.',
+      'app_lock_auth_reason': 'Verify to change app lock settings',
+      'app_lock_unlock_reason': 'Verify your identity to unlock Pilara',
+      'app_lock_screen_title': 'Pilara is locked',
+      'app_lock_screen_description': 'Verify your identity to continue.',
+      'app_lock_unlock': 'Unlock Pilara',
+      'app_lock_auth_failed': 'Verification failed. Try again.',
+      'app_lock_auth_cancelled':
+          'Verification cancelled; settings were not changed.',
+      'app_lock_unsupported':
+          'Set up biometrics or a device screen lock to use this feature.',
+      'permission_section_title': 'Device permissions',
+      'permission_section_description':
+          'Review and change app permissions in your device settings.',
+      'permission_camera': 'Camera',
+      'permission_camera_description': 'Used to take photos for waste scans.',
+      'permission_location': 'Location',
+      'permission_location_description':
+          'Used to find nearby waste-sorting points.',
+      'permission_notifications': 'Notifications',
+      'permission_notifications_description': 'Used to show agenda reminders.',
+      'permission_granted': 'Allowed',
+      'permission_not_granted': 'Not allowed',
+      'permission_checking': 'Checking permissions...',
+      'permission_check_failed': 'Could not check permissions',
+      'open_device_settings': 'Open device settings',
+      'open_device_settings_failed': 'Could not open device settings.',
       'about': 'About Pilara',
       'about_description': 'About the app',
       'logout': 'Sign Out',

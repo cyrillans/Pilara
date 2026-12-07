@@ -26,7 +26,7 @@ class GuideScreen extends StatelessWidget {
             (
               Icons.history_rounded,
               'History',
-              'Review your recorded sorting activities by month. A scan is not a verified deposit and currently does not award points.',
+              'Review your sorting history by month. Each successful new AI scan earns 1 point.',
             ),
             (
               Icons.event_outlined,
@@ -63,7 +63,7 @@ class GuideScreen extends StatelessWidget {
             (
               Icons.history_rounded,
               'Riwayat',
-              'Tinjau aktivitas pemilahan yang tercatat per bulan. Hasil scan bukan setoran terverifikasi dan saat ini belum memberi poin.',
+              'Tinjau riwayat pemilahan per bulan. Setiap scan AI baru yang berhasil memberi 1 poin.',
             ),
             (
               Icons.event_outlined,

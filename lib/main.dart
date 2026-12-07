@@ -6,6 +6,7 @@ import 'routers/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'services/app_preferences.dart';
 import 'services/pilala_firebase.dart';
+import 'widgets/app_lock_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,6 +32,9 @@ class MyApp extends StatelessWidget {
         darkTheme: AppTheme.darkTheme,
         themeMode: AppPreferences.instance.themeMode,
         locale: AppPreferences.instance.locale,
+        builder: (context, child) => AppLockGate(
+          child: child ?? const SizedBox.shrink(),
+        ),
         supportedLocales: const [Locale('id'), Locale('en')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,

@@ -282,9 +282,13 @@ class _PilahScreenState extends State<PilahScreen> {
     if (!mounted || pointsAwarded == null) return;
     final isEnglish = Localizations.localeOf(context).languageCode == 'en';
     _snack(
-      isEnglish
-          ? 'Deposit recorded. +$pointsAwarded points'
-          : 'Setoran dicatat. +$pointsAwarded poin',
+      pointsAwarded > 0
+          ? isEnglish
+              ? 'Deposit recorded. +$pointsAwarded points'
+              : 'Setoran dicatat. +$pointsAwarded poin'
+          : isEnglish
+              ? 'Deposit recorded. Today’s deposit points were already earned.'
+              : 'Setoran dicatat. Poin setoran hari ini sudah diperoleh.',
     );
   }
 

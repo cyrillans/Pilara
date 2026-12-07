@@ -49,7 +49,7 @@ class AppStrings {
       'show_all': 'Lihat semua',
       'waste_category': 'Kategori Sampah',
       'recycled': 'Setoran',
-      'co2_saved': 'Estimasi CO₂e',
+      'co2_saved': 'Estimasi CO₂e dihindari',
       'points': 'Poin',
       'article_food': 'Dari Kebun ke Meja: Belanja Minim Sampah',
       'article_eco': 'Tips Rumah Ramah Lingkungan',
@@ -58,8 +58,16 @@ class AppStrings {
       'duration_12': '12 mnt',
       'duration_5': '5 mnt',
       'notif_title': 'Notifikasi',
-      'notif_empty': 'Belum ada notifikasi',
-      'notif_desc': 'Notifikasi aktivitas Pilara akan muncul di sini.',
+      'notif_empty': 'Belum ada pengingat agenda mendatang',
+      'notif_desc': 'Pengingat dari jadwal agenda akan muncul di sini.',
+      'notif_disabled': 'Notifikasi agenda sedang dinonaktifkan',
+      'notif_disabled_desc':
+          'Aktifkan di Profil > Preferensi > Notifikasi untuk menerima pengingat.',
+      'notif_error': 'Jadwal pengingat gagal dimuat.',
+      'notif_retry': 'Coba lagi',
+      'notif_reminder': 'Pengingat',
+      'notif_at_start': 'Saat jadwal dimulai',
+      'notif_minutes_before': 'menit sebelumnya',
       'community_title': 'Komunitas',
       'community_desc': 'Aksi bersih-bersih pantai di Bali. Ayo ikut!',
       'community_detail': 'Lihat detail',
@@ -96,7 +104,7 @@ class AppStrings {
       'join_short': 'Ikut',
       'leave_short': 'Batal',
       'event_full': 'Penuh',
-      'events_empty': 'Belum ada acara',
+      'events_empty': 'Segera hadir di versi mendatang.',
       'events_load_error': 'Acara gagal dimuat. Coba lagi.',
       'retry': 'Coba lagi',
       'ev3_title': 'Setor Bareng Bank Sampah',
@@ -116,7 +124,7 @@ class AppStrings {
       'show_all': 'Show all',
       'waste_category': 'Waste Category',
       'recycled': 'Deposits',
-      'co2_saved': 'Estimated CO₂e',
+      'co2_saved': 'Estimated avoided CO₂e',
       'points': 'Points',
       'article_food': 'From Farm to Fork: Zero-Waste Shopping',
       'article_eco': 'Eco-Friendly Home Hacks',
@@ -125,8 +133,16 @@ class AppStrings {
       'duration_12': '12 min',
       'duration_5': '5 min',
       'notif_title': 'Notifications',
-      'notif_empty': 'No notifications yet',
-      'notif_desc': 'Pilara activity notifications will appear here.',
+      'notif_empty': 'No upcoming agenda reminders',
+      'notif_desc': 'Reminders from your agenda schedules will appear here.',
+      'notif_disabled': 'Agenda notifications are turned off',
+      'notif_disabled_desc':
+          'Enable them in Profile > Preferences > Notifications to receive reminders.',
+      'notif_error': 'Could not load agenda reminders.',
+      'notif_retry': 'Retry',
+      'notif_reminder': 'Reminder',
+      'notif_at_start': 'At start time',
+      'notif_minutes_before': 'minutes before',
       'community_title': 'Community',
       'community_desc': 'Beach clean-up in Bali. Join us!',
       'community_detail': 'View detail',
@@ -163,7 +179,7 @@ class AppStrings {
       'join_short': 'Join',
       'leave_short': 'Leave',
       'event_full': 'Full',
-      'events_empty': 'No events available',
+      'events_empty': 'Coming in a future version.',
       'events_load_error': 'Events failed to load. Tap to retry.',
       'retry': 'Retry',
       'ev3_title': 'Group Drop-off at Waste Bank',
@@ -197,6 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (index == 0 && currentIndex != 0) {
       _homeKey.currentState?._loadDashboard();
       _homeKey.currentState?._loadEvents();
+      _homeKey.currentState?._loadNotifications();
     }
     if (index == 4 && currentIndex != 4) {
       _profileRefreshRevision++;
@@ -491,8 +508,15 @@ class _AppButton extends StatelessWidget {
 
 class HomeContent extends StatefulWidget {
   final ValueChanged<int>? onNavigateTab;
+  final Future<List<AgendaItem>> Function()? agendaItemsLoader;
+  final bool? notificationsEnabled;
 
-  const HomeContent({super.key, this.onNavigateTab});
+  const HomeContent({
+    super.key,
+    this.onNavigateTab,
+    this.agendaItemsLoader,
+    this.notificationsEnabled,
+  });
 
   @override
   State<HomeContent> createState() => _HomeContentState();
@@ -503,6 +527,9 @@ class _HomeContentState extends State<HomeContent> {
   static const double _gap = 22; // jarak antar section
   AppUser? _user;
   ActivitySummary? _activitySummary;
+  WeeklyChallengeSnapshot? _weeklyChallenge;
+  List<AgendaItem> _agendaNotifications = [];
+  String? _notificationLoadError;
   List<CommunityEvent> _events = [];
   final Set<String> _eventActionsInProgress = {};
   bool _isLoadingEvents = true;
@@ -514,7 +541,72 @@ class _HomeContentState extends State<HomeContent> {
     super.initState();
     _loadDashboard();
     _loadEvents();
+    _loadNotifications();
     _articlesFuture = PilaraApi.instance.articles();
+  }
+
+  bool get _notificationsEnabled =>
+      widget.notificationsEnabled ??
+      AppPreferences.instance.notificationsEnabled;
+
+  Future<List<AgendaItem>> _fetchAgendaNotifications() async {
+    if (!_notificationsEnabled) return [];
+    final loader = widget.agendaItemsLoader;
+    final items = loader == null
+        ? await PilaraApi.instance.agendaItems()
+        : await loader();
+    final now = DateTime.now();
+    final notifications = items.where((item) {
+      final reminder = item.reminderMinutesBefore;
+      return reminder != null &&
+          item.startsAt.subtract(Duration(minutes: reminder)).isAfter(now);
+    }).toList()
+      ..sort((left, right) {
+        final leftAt = left.startsAt.subtract(
+          Duration(minutes: left.reminderMinutesBefore!),
+        );
+        final rightAt = right.startsAt.subtract(
+          Duration(minutes: right.reminderMinutesBefore!),
+        );
+        return leftAt.compareTo(rightAt);
+      });
+    return notifications;
+  }
+
+  Future<void> _loadNotifications() async {
+    if (!mounted) return;
+    setState(() => _notificationLoadError = null);
+    try {
+      final notifications = await _fetchAgendaNotifications();
+      if (!mounted) return;
+      setState(() {
+        _agendaNotifications = notifications;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _agendaNotifications = [];
+        _notificationLoadError = error.toString();
+      });
+    }
+  }
+
+  Future<void> _showNotifications(AppStrings strings) async {
+    await _loadNotifications();
+    if (!mounted) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _NotificationSheet(
+        s: strings,
+        notifications: _agendaNotifications,
+        notificationsEnabled: _notificationsEnabled,
+        error: _notificationLoadError,
+        loadNotifications: _fetchAgendaNotifications,
+      ),
+    );
   }
 
   Future<void> _loadEvents() async {
@@ -569,12 +661,14 @@ class _HomeContentState extends State<HomeContent> {
     try {
       final results = await Future.wait<Object>([
         PilaraApi.instance.currentUser(),
-        PilaraApi.instance.activities(),
+        PilaraApi.instance.weeklyChallenge(),
       ]);
+      final activitySummary = await PilaraApi.instance.activities();
       if (!mounted) return;
       setState(() {
         _user = results[0] as AppUser;
-        _activitySummary = results[1] as ActivitySummary;
+        _weeklyChallenge = results[1] as WeeklyChallengeSnapshot;
+        _activitySummary = activitySummary;
       });
     } catch (error) {
       if (!mounted) return;
@@ -647,7 +741,12 @@ class _HomeContentState extends State<HomeContent> {
                   const SizedBox(height: 16),
                   _px(_buildHeroCard(s)),
                   const SizedBox(height: 14),
-                  _px(_ShortcutGrid(lang: lang)),
+                  _px(
+                    _ShortcutGrid(
+                      lang: lang,
+                      onAgendaReturned: _loadNotifications,
+                    ),
+                  ),
                   const SizedBox(height: _gap),
 
                   // Tantangan Mingguan
@@ -655,11 +754,16 @@ class _HomeContentState extends State<HomeContent> {
                     s.t('weekly_challenge'),
                     _ChallengeCard(
                       s: s,
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const WeeklyChallengeScreen(),
-                        ),
-                      ),
+                      challenge: _weeklyChallenge?.challenge,
+                      participation: _weeklyChallenge?.participation,
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const WeeklyChallengeScreen(),
+                          ),
+                        );
+                        if (mounted) _loadDashboard();
+                      },
                     ),
                   ),
                   const SizedBox(height: _gap),
@@ -780,36 +884,35 @@ class _HomeContentState extends State<HomeContent> {
           ),
         ),
         const SizedBox(width: 8),
-        _headerIconButton(
-          onTap: () {
-            showModalBottomSheet(
-              context: context,
-              backgroundColor: Colors.transparent,
-              builder: (context) => _NotificationSheet(s: s),
-            );
-          },
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(
-                Icons.notifications_none_rounded,
-                color: AppColors.primaryGreen,
-                size: 22,
-              ),
-              Positioned(
-                top: 10,
-                right: 11,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.white, width: 1.5),
-                  ),
+        Tooltip(
+          message: s.t('notif_title'),
+          child: _headerIconButton(
+            onTap: () => _showNotifications(s),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                const Icon(
+                  Icons.notifications_none_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 22,
                 ),
-              ),
-            ],
+                if (_agendaNotifications.isNotEmpty)
+                  Positioned(
+                    top: 10,
+                    right: 11,
+                    child: Container(
+                      key: const ValueKey('home-notification-badge'),
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.white, width: 1.5),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
@@ -944,7 +1047,7 @@ class _HomeContentState extends State<HomeContent> {
                       icon: Icons.eco_rounded,
                       value: summary == null
                           ? '—'
-                          : '${summary.estimatedCo2eKg.toStringAsFixed(2)} kg',
+                          : '${summary.estimatedCo2eKg.toStringAsFixed(2)} kg CO₂e',
                       label: s.t('co2_saved'),
                     ),
                   ],
@@ -1138,24 +1241,26 @@ class _InlineStat extends StatelessWidget {
       children: [
         Icon(icon, size: 15, color: AppColors.white.withValues(alpha: 0.9)),
         const SizedBox(width: 5),
-        Text.rich(
-          TextSpan(
-            text: '$value ',
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: AppColors.white,
-            ),
-            children: [
-              TextSpan(
-                text: label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.white.withValues(alpha: 0.85),
-                ),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              text: '$value ',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.white,
               ),
-            ],
+              children: [
+                TextSpan(
+                  text: label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -1185,7 +1290,11 @@ class _ShortcutItem {
 
 class _ShortcutGrid extends StatelessWidget {
   final int lang;
-  const _ShortcutGrid({required this.lang});
+  final VoidCallback onAgendaReturned;
+  const _ShortcutGrid({
+    required this.lang,
+    required this.onAgendaReturned,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1228,12 +1337,14 @@ class _ShortcutGrid extends StatelessWidget {
                 ),
               )),
       _ShortcutItem(Icons.event_rounded, s.t('agenda'), AppColors.mint,
-          AppColors.primaryGreen,
-          onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AgendaScreen(),
-                ),
-              )),
+          AppColors.primaryGreen, onTap: () async {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const AgendaScreen(),
+          ),
+        );
+        onAgendaReturned();
+      }),
       _ShortcutItem(Icons.menu_book_rounded, s.t('guide'), AppColors.mint,
           AppColors.primaryGreen,
           onTap: () => Navigator.of(context).push(
@@ -1359,9 +1470,16 @@ class _SectionHeader extends StatelessWidget {
 
 class _ChallengeCard extends StatelessWidget {
   final AppStrings s;
+  final WeeklyChallenge? challenge;
+  final WeeklyChallengeParticipation? participation;
   final VoidCallback onTap;
 
-  const _ChallengeCard({required this.s, required this.onTap});
+  const _ChallengeCard({
+    required this.s,
+    required this.challenge,
+    required this.participation,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1400,10 +1518,20 @@ class _ChallengeCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     _Chip(
-                      icon: Icons.info_outline_rounded,
-                      label: isEnglish
-                          ? 'No active challenge'
-                          : 'Belum ada tantangan aktif',
+                      icon: participation?.isCompleted == true
+                          ? Icons.check_circle_outline
+                          : Icons.info_outline_rounded,
+                      label: challenge == null
+                          ? (isEnglish
+                              ? 'No published challenge'
+                              : 'Belum ada tantangan')
+                          : participation != null
+                              ? (participation!.isCompleted
+                                  ? (isEnglish ? 'Completed' : 'Selesai')
+                                  : (isEnglish
+                                      ? 'Progress ${participation!.progress}/${challenge!.target}'
+                                      : 'Progres ${participation!.progress}/${challenge!.target}'))
+                              : challenge!.title,
                     ),
                   ],
                 ),
@@ -1441,6 +1569,8 @@ class _Chip extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
@@ -2232,13 +2362,60 @@ class _ArticleCard extends StatelessWidget {
 // NOTIFICATION SHEET
 // ==================================================================
 
-class _NotificationSheet extends StatelessWidget {
+class _NotificationSheet extends StatefulWidget {
   final AppStrings s;
+  final List<AgendaItem> notifications;
+  final bool notificationsEnabled;
+  final String? error;
+  final Future<List<AgendaItem>> Function() loadNotifications;
 
-  const _NotificationSheet({required this.s});
+  const _NotificationSheet({
+    required this.s,
+    required this.notifications,
+    required this.notificationsEnabled,
+    required this.error,
+    required this.loadNotifications,
+  });
+
+  @override
+  State<_NotificationSheet> createState() => _NotificationSheetState();
+}
+
+class _NotificationSheetState extends State<_NotificationSheet> {
+  late List<AgendaItem> _notifications;
+  String? _error;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifications = widget.notifications;
+    _error = widget.error;
+  }
+
+  Future<void> _retry() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final notifications = await widget.loadNotifications();
+      if (!mounted) return;
+      setState(() => _notifications = notifications);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _notifications = [];
+        _error = error.toString();
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final strings = widget.s;
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
       decoration: const BoxDecoration(
@@ -2266,7 +2443,7 @@ class _NotificationSheet extends StatelessWidget {
                   color: AppColors.primaryGreen),
               const SizedBox(width: 10),
               Text(
-                s.t('notif_title'),
+                strings.t('notif_title'),
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -2276,43 +2453,114 @@ class _NotificationSheet extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 20),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: AppColors.mint,
-              borderRadius: BorderRadius.circular(22),
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            _emptyNotificationCard(
+              icon: Icons.error_outline,
+              title: strings.t('notif_error'),
+              description: _error!,
+              action: TextButton(
+                onPressed: _retry,
+                child: Text(strings.t('notif_retry')),
+              ),
+            )
+          else if (!widget.notificationsEnabled)
+            _emptyNotificationCard(
+              icon: Icons.notifications_off_outlined,
+              title: strings.t('notif_disabled'),
+              description: strings.t('notif_disabled_desc'),
+            )
+          else if (_notifications.isEmpty)
+            _emptyNotificationCard(
+              icon: Icons.notifications_none_rounded,
+              title: strings.t('notif_empty'),
+              description: strings.t('notif_desc'),
+            )
+          else
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+              ),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _notifications.length,
+                separatorBuilder: (context, index) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final item = _notifications[index];
+                  final time = MaterialLocalizations.of(context)
+                      .formatTimeOfDay(TimeOfDay.fromDateTime(item.startsAt));
+                  final date =
+                      MaterialLocalizations.of(context).formatMediumDate(
+                    item.startsAt,
+                  );
+                  final reminder = item.reminderMinutesBefore!;
+                  final reminderLabel = reminder == 0
+                      ? strings.t('notif_at_start')
+                      : '$reminder ${strings.t('notif_minutes_before')}';
+                  return ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: AppColors.mint,
+                      child: Icon(
+                        Icons.event_note_outlined,
+                        color: AppColors.primaryGreen,
+                      ),
+                    ),
+                    title: Text(item.title),
+                    subtitle: Text(
+                      '$date • $time\n'
+                      '${strings.t('notif_reminder')}: $reminderLabel',
+                    ),
+                    isThreeLine: true,
+                  );
+                },
+              ),
             ),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.notifications_none_rounded,
-                  size: 42,
-                  color: AppColors.primaryGreen,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  s.t('notif_empty'),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: _kDarkText,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  s.t('notif_desc'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: _kMutedText,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
+
+  Widget _emptyNotificationCard({
+    required IconData icon,
+    required String title,
+    required String description,
+    Widget? action,
+  }) =>
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: AppColors.mint,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 42, color: AppColors.primaryGreen),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: _kDarkText,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              description,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _kMutedText, fontSize: 13),
+            ),
+            if (action != null) ...[
+              const SizedBox(height: 8),
+              action,
+            ],
+          ],
+        ),
+      );
 }

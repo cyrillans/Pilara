@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_preferences.dart';
 import '../services/agenda_reminder_service.dart';
 import '../services/pilara_api.dart';
 
@@ -41,8 +42,8 @@ class _AgendaScreenState extends State<AgendaScreen> {
                 .subtract(Duration(minutes: reminder))
                 .isAfter(DateTime.now());
       });
-      var canSchedule = true;
-      if (hasUpcomingReminders) {
+      var canSchedule = AppPreferences.instance.notificationsEnabled;
+      if (hasUpcomingReminders && canSchedule) {
         try {
           canSchedule =
               await AgendaReminderService.instance.requestPermission();
@@ -62,7 +63,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
       if (!mounted) return;
       setState(() {
         _items = items;
-        _notificationPermissionDenied = hasUpcomingReminders && !canSchedule;
+        _notificationPermissionDenied =
+            AppPreferences.instance.notificationsEnabled &&
+                hasUpcomingReminders &&
+                !canSchedule;
         _isLoading = false;
       });
     } catch (error) {

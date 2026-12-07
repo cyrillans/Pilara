@@ -21,16 +21,26 @@ void main() {
 
     expect(find.text('Scan AI'), findsOneWidget);
     expect(find.text('+1'), findsOneWidget);
-    expect(find.text('+10'), findsNWidgets(2));
+    expect(find.text('+10'), findsOneWidget);
+    expect(find.text('+10/hari'), findsOneWidget);
+    expect(find.textContaining('Setoran mandiri pertama'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('target aktivitas yang tercatat di aplikasi'),
+      250,
+    );
     expect(find.text('+25'), findsOneWidget);
+    expect(
+      find.textContaining('Aktivitas tidak diverifikasi secara independen.'),
+      findsOneWidget,
+    );
+    await tester.scrollUntilVisible(
+      find.textContaining('Level 2 pada 200, Level 3 pada 300'),
+      300,
+    );
     expect(
       find.textContaining('Level 2 pada 200, Level 3 pada 300'),
       findsOneWidget,
     );
-    expect(find.textContaining('Verifikasi tantangan belum aktif.'),
-        findsOneWidget);
-    expect(
-        find.textContaining('setoran mandiri memberi 10 poin'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.textContaining('Streak setoran menghitung'),
       300,

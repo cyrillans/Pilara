@@ -30,6 +30,42 @@ void main() {
     expect(restored.language.value, 1);
   });
 
+  test('notification preference persists and defaults to enabled', () async {
+    final store = _MemoryPreferenceStore();
+    final preferences = AppPreferences(store: store);
+
+    expect(preferences.notificationsEnabled, isTrue);
+    await preferences.setNotificationsEnabled(false);
+
+    final restored = AppPreferences(store: store);
+    await restored.initialize();
+
+    expect(restored.notificationsEnabled, isFalse);
+    await restored.setNotificationsEnabled(true);
+
+    final reenabled = AppPreferences(store: store);
+    await reenabled.initialize();
+    expect(reenabled.notificationsEnabled, isTrue);
+  });
+
+  test('app lock preference defaults to disabled and persists', () async {
+    final store = _MemoryPreferenceStore();
+    final preferences = AppPreferences(store: store);
+
+    expect(preferences.appLockEnabled, isFalse);
+    await preferences.setAppLockEnabled(true);
+
+    final restored = AppPreferences(store: store);
+    await restored.initialize();
+
+    expect(restored.appLockEnabled, isTrue);
+    await restored.setAppLockEnabled(false);
+
+    final disabled = AppPreferences(store: store);
+    await disabled.initialize();
+    expect(disabled.appLockEnabled, isFalse);
+  });
+
   test('unsupported language is rejected without changing the saved value',
       () async {
     final store = _MemoryPreferenceStore();

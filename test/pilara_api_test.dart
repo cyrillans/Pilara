@@ -486,6 +486,7 @@ void main() {
     expect(capturedRequest.url.path, '/api/me/deposits');
     expect(capturedRequest.headers['authorization'], 'Bearer session-token');
     expect(jsonDecode(capturedRequest.body), {
+      'timezoneOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       'materials': [
         {'material': 'paper', 'weightKg': 1.5},
         {'material': 'mixedPlastic', 'weightKg': 2},

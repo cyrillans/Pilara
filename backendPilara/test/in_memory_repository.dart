@@ -8,12 +8,30 @@ class InMemoryRepository implements PilaraRepository {
   final List<Map<String, Object?>> _activities = [];
   final Map<int, Map<String, TutorialProgress>> _tutorialProgress = {};
   final Set<String> _tutorialCompletionAwards = {};
+  final Map<String, WeeklyChallenge> _weeklyChallenges = {};
+  final Map<String, WeeklyChallengeProgress> _weeklyChallengeParticipations =
+      {};
   final Map<String, CommunityEvent> _events = {};
   final Map<String, Set<int>> _eventRegistrations = {};
   final Map<int, Map<String, AgendaItem>> _agendaItems = {};
   int _nextUserId = 1;
   int _nextActivityId = 1;
   int _nextAgendaItemId = 1;
+  int _nextWeeklyChallengeId = 1;
+
+  void setUserAsAdminForTest(int userId) {
+    final user = _users[userId];
+    if (user == null) throw StateError('Test user does not exist.');
+    _users[userId] = AppUser(
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      createdAt: user.createdAt,
+      bio: user.bio,
+      avatarUrl: user.avatarUrl,
+      isAdmin: true,
+    );
+  }
 
   void addActivityForTest({required int userId, required DateTime occurredAt}) {
     _activities.add({
@@ -45,6 +63,25 @@ class InMemoryRepository implements PilaraRepository {
       capacity: capacity,
       isJoined: false,
       registrationOpen: true,
+    );
+  }
+
+  void addWeeklyChallengeForTest({
+    required String id,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    required String objectiveType,
+    required int target,
+  }) {
+    _weeklyChallenges[id] = WeeklyChallenge(
+      id: id,
+      title: 'Tantangan Uji',
+      description: 'Selesaikan target mingguan.',
+      objectiveType: objectiveType,
+      target: target,
+      startsAt: startsAt.toUtc(),
+      endsAt: endsAt.toUtc(),
+      status: 'published',
     );
   }
 
@@ -102,6 +139,7 @@ class InMemoryRepository implements PilaraRepository {
       createdAt: user.createdAt,
       bio: bio,
       avatarUrl: user.avatarUrl,
+      isAdmin: user.isAdmin,
     );
     _users[userId] = updatedUser;
     return updatedUser;
@@ -122,6 +160,7 @@ class InMemoryRepository implements PilaraRepository {
       createdAt: user.createdAt,
       bio: user.bio,
       avatarUrl: 'data:$contentType;base64,${base64Encode(imageBytes)}',
+      isAdmin: user.isAdmin,
     );
     _users[userId] = updatedUser;
     return updatedUser;
@@ -189,21 +228,64 @@ class InMemoryRepository implements PilaraRepository {
     required Deposit deposit,
   }) async {
     final totalWeightKg = deposit.totalWeightKg;
+    final localDate = localCalendarDateKey(
+      deposit.occurredAt,
+      deposit.timezoneOffsetMinutes,
+    );
+    final alreadyDepositedThatDay = _activities.any((activity) {
+      if (activity['userId'] != userId || activity['category'] != 'Disetor') {
+        return false;
+      }
+      final existingOffset = activity['timezoneOffsetMinutes'];
+      final offset = existingOffset is int
+          ? existingOffset
+          : deposit.timezoneOffsetMinutes;
+      return localCalendarDateKey(
+            DateTime.parse(activity['occurredAt']! as String),
+            offset,
+          ) ==
+          localDate;
+    });
+    final pointsAwarded = alreadyDepositedThatDay ? 0 : pointsPerDeposit;
     final activity = <String, Object?>{
       'id': _nextActivityId++,
       'title': 'Setoran sampah',
       'subtitle': '${totalWeightKg.toStringAsFixed(2)} kg dilaporkan',
       'category': 'Disetor',
       'wasteType': 'Setoran',
-      'points': pointsPerDeposit,
+      'points': pointsAwarded,
       'confidence': null,
       'materials': deposit.materials.map((item) => item.toJson()).toList(),
       'weightKg': totalWeightKg,
       'estimatedCo2eKg': deposit.estimatedCo2eKg,
       'occurredAt': deposit.occurredAt.toUtc().toIso8601String(),
+      'timezoneOffsetMinutes': deposit.timezoneOffsetMinutes,
     };
     _activities.add({...activity, 'userId': userId});
     return activity;
+  }
+
+  void addDepositForTest({
+    required int userId,
+    required DateTime occurredAt,
+    required int points,
+    int? timezoneOffsetMinutes,
+  }) {
+    _activities.add({
+      'id': _nextActivityId++,
+      'title': 'Setoran sampah',
+      'subtitle': '1.00 kg dilaporkan',
+      'category': 'Disetor',
+      'wasteType': 'Setoran',
+      'points': points,
+      'confidence': null,
+      'materials': const [],
+      'weightKg': 1.0,
+      'estimatedCo2eKg': 0.0,
+      'occurredAt': occurredAt.toUtc().toIso8601String(),
+      'timezoneOffsetMinutes': timezoneOffsetMinutes,
+      'userId': userId,
+    });
   }
 
   @override
@@ -277,6 +359,207 @@ class InMemoryRepository implements PilaraRepository {
     required String tutorialId,
   }) async {
     _tutorialProgress[userId]?.remove(tutorialId);
+  }
+
+  @override
+  Future<List<WeeklyChallenge>> listWeeklyChallenges() async {
+    return _weeklyChallenges.values.toList()
+      ..sort((left, right) => right.startsAt.compareTo(left.startsAt));
+  }
+
+  @override
+  Future<WeeklyChallenge?> currentWeeklyChallenge({
+    required DateTime now,
+  }) async {
+    final challenges = _weeklyChallenges.values.toList()
+      ..sort((left, right) => right.startsAt.compareTo(left.startsAt));
+    final current = challenges.where(
+      (challenge) =>
+          challenge.status == 'published' &&
+          !challenge.startsAt.isAfter(now) &&
+          challenge.endsAt.isAfter(now),
+    );
+    if (current.length > 1) {
+      throw StateError('Multiple weekly challenges are active at once.');
+    }
+    if (current.isNotEmpty) return current.first;
+    final upcoming = challenges.where(
+      (challenge) =>
+          challenge.status == 'published' && challenge.startsAt.isAfter(now),
+    );
+    return upcoming.isEmpty ? null : upcoming.last;
+  }
+
+  @override
+  Future<WeeklyChallenge> createWeeklyChallenge({
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startsAt,
+    required DateTime endsAt,
+  }) async {
+    final challenge = WeeklyChallenge(
+      id: 'weekly-${_nextWeeklyChallengeId++}',
+      title: title,
+      description: description,
+      objectiveType: objectiveType,
+      target: target,
+      startsAt: startsAt.toUtc(),
+      endsAt: endsAt.toUtc(),
+      status: 'draft',
+    );
+    _weeklyChallenges[challenge.id] = challenge;
+    return challenge;
+  }
+
+  @override
+  Future<WeeklyChallenge?> publishWeeklyChallenge({
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null) return null;
+    if (challenge.status == 'published') return challenge;
+    if (challenge.status != 'draft' || !challenge.endsAt.isAfter(now)) {
+      return null;
+    }
+    final hasConflict = _weeklyChallenges.values.any(
+      (other) =>
+          other.id != challengeId &&
+          other.status == 'published' &&
+          challenge.startsAt.isBefore(other.endsAt) &&
+          challenge.endsAt.isAfter(other.startsAt),
+    );
+    if (hasConflict) return null;
+    final published = WeeklyChallenge(
+      id: challenge.id,
+      title: challenge.title,
+      description: challenge.description,
+      objectiveType: challenge.objectiveType,
+      target: challenge.target,
+      startsAt: challenge.startsAt,
+      endsAt: challenge.endsAt,
+      status: 'published',
+      rewardPoints: challenge.rewardPoints,
+    );
+    _weeklyChallenges[challengeId] = published;
+    return published;
+  }
+
+  @override
+  Future<bool> joinWeeklyChallenge({
+    required int userId,
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null ||
+        challenge.status != 'published' ||
+        now.isBefore(challenge.startsAt) ||
+        !now.isBefore(challenge.endsAt)) {
+      return false;
+    }
+    final key = '$userId:$challengeId';
+    _weeklyChallengeParticipations.putIfAbsent(
+      key,
+      () => WeeklyChallengeProgress(
+        challenge: challenge,
+        joinedAt: now.toUtc(),
+        progress: 0,
+        pointsAwarded: 0,
+      ),
+    );
+    return true;
+  }
+
+  @override
+  Future<WeeklyChallengeProgress?> weeklyChallengeProgress({
+    required int userId,
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final key = '$userId:$challengeId';
+    final existing = _weeklyChallengeParticipations[key];
+    if (existing == null) return null;
+    if (existing.isCompleted) return existing;
+    final activities = await listActivities(
+      userId: userId,
+      from: existing.joinedAt,
+      until: existing.challenge.endsAt,
+    );
+    final result = calculateWeeklyChallengeProgress(
+      challenge: existing.challenge,
+      joinedAt: existing.joinedAt,
+      activities: activities,
+    );
+    if (result.completedAt != null) {
+      final completed = WeeklyChallengeProgress(
+        challenge: existing.challenge,
+        joinedAt: existing.joinedAt,
+        progress: result.progress,
+        completedAt: result.completedAt,
+        pointsAwarded: existing.challenge.rewardPoints,
+      );
+      _weeklyChallengeParticipations[key] = completed;
+      _activities.add({
+        'id': _nextActivityId++,
+        'title': 'Tantangan selesai: ${existing.challenge.title}',
+        'subtitle': 'Tantangan mingguan diselesaikan',
+        'category': 'Tantangan',
+        'wasteType': 'Tantangan mingguan',
+        'points': existing.challenge.rewardPoints,
+        'confidence': null,
+        'occurredAt': result.completedAt!.toIso8601String(),
+        'userId': userId,
+      });
+      return completed;
+    }
+    final updated = WeeklyChallengeProgress(
+      challenge: existing.challenge,
+      joinedAt: existing.joinedAt,
+      progress: result.progress,
+      pointsAwarded: 0,
+    );
+    _weeklyChallengeParticipations[key] = updated;
+    return updated;
+  }
+
+  @override
+  Future<List<WeeklyChallengeProgress>> weeklyChallengeHistory({
+    required int userId,
+    required DateTime now,
+  }) async {
+    final entries = <WeeklyChallengeProgress>[];
+    for (final entry in _weeklyChallengeParticipations.entries) {
+      if (!entry.key.startsWith('$userId:')) continue;
+      final challengeId = entry.key.substring('$userId:'.length);
+      final updated = await weeklyChallengeProgress(
+        userId: userId,
+        challengeId: challengeId,
+        now: now,
+      );
+      if (updated != null) entries.add(updated);
+    }
+    entries.sort(
+      (left, right) =>
+          right.challenge.startsAt.compareTo(left.challenge.startsAt),
+    );
+    return entries;
+  }
+
+  @override
+  Future<void> refreshWeeklyChallengeProgress({
+    required int userId,
+    required DateTime now,
+  }) async {
+    final challenge = await currentWeeklyChallenge(now: now);
+    if (challenge == null) return;
+    await weeklyChallengeProgress(
+      userId: userId,
+      challengeId: challenge.id,
+      now: now,
+    );
   }
 
   @override

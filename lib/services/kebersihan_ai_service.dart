@@ -22,7 +22,7 @@ handling it without proper procedures; direct users to verified local services.
         : '$_systemInstruction\n\n'
             'App-provided context (use it only when relevant): $trimmedContext';
     final model = FirebaseAI.googleAI().generativeModel(
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       systemInstruction: Content.system(systemInstruction),
     );
     return model.startChat();

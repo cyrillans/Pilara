@@ -82,10 +82,17 @@ class Tutorial {
 class ProgressStore extends ChangeNotifier {
   final Map<String, int> _done = {};
   final Set<String> _started = {};
+  int _lastPointsAwarded = 0;
 
   bool isStarted(String id) => _started.contains(id);
   int doneCount(String id) => _done[id] ?? 0;
   bool isFinished(Tutorial t) => doneCount(t.id) >= t.steps.length;
+
+  int takeLastPointsAwarded() {
+    final points = _lastPointsAwarded;
+    _lastPointsAwarded = 0;
+    return points;
+  }
 
   Future<void> load() async {
     final progress = await PilaraApi.instance.tutorialProgress();
@@ -113,6 +120,7 @@ class ProgressStore extends ChangeNotifier {
     );
     _done[id] = saved.completedSteps;
     _started.add(id);
+    _lastPointsAwarded = saved.pointsAwarded;
     notifyListeners();
   }
 
@@ -1321,7 +1329,13 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
     if (d >= t.steps.length) return;
     if (await _saveProgress(() => progressStore.setDone(id, d + 1)) &&
         mounted) {
+      final pointsAwarded = progressStore.takeLastPointsAwarded();
       setState(() => _open = d + 1 < t.steps.length ? d + 1 : null);
+      if (pointsAwarded > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kamu mendapat $pointsAwarded poin!')),
+        );
+      }
     }
   }
 

@@ -48,30 +48,32 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Scaffold(
-      backgroundColor: Colors.green[50],
+      backgroundColor: theme.scaffoldBackgroundColor,
 
       // ============================================================
       // APP BAR
       // ============================================================
 
       appBar: AppBar(
-        backgroundColor: Colors.green[50],
+        backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Colors.black87,
+            color: colors.onSurface,
           ),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
-        title: const Text(
+        title: Text(
           'Artikel Pilara',
           style: TextStyle(
-            color: Colors.black87,
+            color: colors.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -131,6 +133,9 @@ class _ArticleListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return GestureDetector(
       onTap: () {
         Navigator.pushNamed(
@@ -142,7 +147,7 @@ class _ArticleListCard extends StatelessWidget {
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: isDark ? colors.surface : Colors.white,
           borderRadius: BorderRadius.circular(20),
           boxShadow: const [
             BoxShadow(
@@ -225,10 +230,11 @@ class _ArticleListCard extends StatelessWidget {
                     article.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                       height: 1.25,
+                      color: colors.onSurface,
                     ),
                   ),
 
@@ -242,8 +248,8 @@ class _ArticleListCard extends StatelessWidget {
                     article.description,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.grey,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -260,14 +266,14 @@ class _ArticleListCard extends StatelessWidget {
                       Icon(
                         Icons.calendar_today_outlined,
                         size: 14,
-                        color: Colors.grey.shade600,
+                        color: colors.onSurfaceVariant,
                       ),
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
                           article.updatedDate,
                           style: TextStyle(
-                            color: Colors.grey.shade600,
+                            color: colors.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),
@@ -275,13 +281,13 @@ class _ArticleListCard extends StatelessWidget {
                       Icon(
                         Icons.access_time_rounded,
                         size: 15,
-                        color: Colors.grey.shade600,
+                        color: colors.onSurfaceVariant,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         article.readTime,
                         style: TextStyle(
-                          color: Colors.grey.shade600,
+                          color: colors.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),

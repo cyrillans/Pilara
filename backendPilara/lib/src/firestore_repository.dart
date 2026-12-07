@@ -99,6 +99,7 @@ class FirestorePilaraRepository implements PilaraRepository {
         'email': email,
         'passwordHash': ?passwordHash,
         'createdAt': user.createdAt,
+        'role': 'user',
       });
       transaction.create(emailIndex, {'userId': nextId});
       transaction.set(counter, {'value': nextId});
@@ -240,9 +241,32 @@ class FirestorePilaraRepository implements PilaraRepository {
     required Deposit deposit,
   }) async {
     final counter = _firestore.collection('_counters').doc('activities');
+    final localDayStart = localCalendarDay(
+      deposit.occurredAt,
+      deposit.timezoneOffsetMinutes,
+    ).subtract(Duration(minutes: deposit.timezoneOffsetMinutes));
+    final localDayEnd = localDayStart.add(const Duration(days: 1));
+    final rewardMarker = _firestore
+        .collection('_deposit_daily_rewards')
+        .doc(
+          '$userId-${localCalendarDateKey(deposit.occurredAt, deposit.timezoneOffsetMinutes)}',
+        );
+    final depositsForLocalDay = _activities(userId)
+        .where('occurredAt', WhereFilter.greaterThanOrEqual, localDayStart)
+        .where('occurredAt', WhereFilter.lessThan, localDayEnd);
     return _firestore.runTransaction((transaction) async {
       final counterSnapshot = await transaction.get(counter);
+      final rewardSnapshot = await transaction.get(rewardMarker);
+      final existingActivities = await transaction.getQuery(
+        depositsForLocalDay,
+      );
+      final hasPreviousDeposit = existingActivities.docs.any(
+        (document) => document.data()['category'] == 'Disetor',
+      );
       final id = (_optionalIntField(counterSnapshot.data(), 'value') ?? 0) + 1;
+      final pointsAwarded = rewardSnapshot.exists || hasPreviousDeposit
+          ? 0
+          : pointsPerDeposit;
       final totalWeightKg = deposit.totalWeightKg;
       final estimatedCo2eKg = deposit.estimatedCo2eKg;
       final data = <String, Object?>{
@@ -251,16 +275,34 @@ class FirestorePilaraRepository implements PilaraRepository {
         'subtitle': '${totalWeightKg.toStringAsFixed(2)} kg dilaporkan',
         'category': 'Disetor',
         'wasteType': 'Setoran',
-        'points': pointsPerDeposit,
+        'points': pointsAwarded,
         'confidence': null,
         'materials': deposit.materials.map((item) => item.toJson()).toList(),
         'weightKg': totalWeightKg,
         'estimatedCo2eKg': estimatedCo2eKg,
         'occurredAt': deposit.occurredAt.toUtc(),
       };
-      transaction.create(_activities(userId).doc('$id'), data);
+      final activityReference = _activities(userId).doc('$id');
+      transaction.create(activityReference, {
+        ...data,
+        'timezoneOffsetMinutes': deposit.timezoneOffsetMinutes,
+      });
+      if (!rewardSnapshot.exists) {
+        transaction.create(rewardMarker, {
+          'localDate': localCalendarDateKey(
+            deposit.occurredAt,
+            deposit.timezoneOffsetMinutes,
+          ),
+          'firstDepositActivityId': id,
+          'pointsAwarded': pointsAwarded,
+          'occurredAt': deposit.occurredAt.toUtc(),
+        });
+      }
       transaction.set(counter, {'value': id});
-      return _activityFromData(data);
+      return _activityFromData({
+        ...data,
+        'timezoneOffsetMinutes': deposit.timezoneOffsetMinutes,
+      });
     });
   }
 
@@ -364,6 +406,276 @@ class FirestorePilaraRepository implements PilaraRepository {
     required String tutorialId,
   }) async {
     await _tutorialProgress(userId).doc(tutorialId).delete();
+  }
+
+  @override
+  Future<List<WeeklyChallenge>> listWeeklyChallenges() async {
+    final snapshot = await _weeklyChallenges().get();
+    final challenges =
+        snapshot.docs
+            .map(
+              (document) =>
+                  _weeklyChallengeFromData(document.id, document.data()),
+            )
+            .toList()
+          ..sort((left, right) => right.startsAt.compareTo(left.startsAt));
+    return challenges;
+  }
+
+  @override
+  Future<WeeklyChallenge?> currentWeeklyChallenge({
+    required DateTime now,
+  }) async {
+    final challenges = await listWeeklyChallenges();
+    final current = challenges.where(
+      (challenge) =>
+          challenge.status == 'published' &&
+          !challenge.startsAt.isAfter(now) &&
+          challenge.endsAt.isAfter(now),
+    );
+    if (current.length > 1) {
+      throw StateError('Multiple weekly challenges are active at once.');
+    }
+    if (current.isNotEmpty) return current.first;
+    final upcoming = challenges.where(
+      (challenge) =>
+          challenge.status == 'published' && challenge.startsAt.isAfter(now),
+    );
+    return upcoming.isEmpty ? null : upcoming.last;
+  }
+
+  @override
+  Future<WeeklyChallenge> createWeeklyChallenge({
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startsAt,
+    required DateTime endsAt,
+  }) async {
+    final document = _weeklyChallenges().doc();
+    final challenge = WeeklyChallenge(
+      id: document.id,
+      title: title,
+      description: description,
+      objectiveType: objectiveType,
+      target: target,
+      startsAt: startsAt.toUtc(),
+      endsAt: endsAt.toUtc(),
+      status: 'draft',
+    );
+    await document.create({
+      'title': challenge.title,
+      'description': challenge.description,
+      'objectiveType': challenge.objectiveType,
+      'target': challenge.target,
+      'startsAt': challenge.startsAt,
+      'endsAt': challenge.endsAt,
+      'status': challenge.status,
+      'rewardPoints': challenge.rewardPoints,
+      'createdAt': DateTime.now().toUtc(),
+    });
+    return challenge;
+  }
+
+  @override
+  Future<WeeklyChallenge?> publishWeeklyChallenge({
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final document = _weeklyChallenges().doc(challengeId);
+    final challenges = _weeklyChallenges();
+    final publishLock = _firestore
+        .collection('_locks')
+        .doc('weekly_challenge_publish');
+    return _firestore.runTransaction((transaction) async {
+      await transaction.get(publishLock);
+      final snapshot = await transaction.get(document);
+      if (!snapshot.exists) return null;
+      final allChallenges = await transaction.getQuery(challenges);
+      final challenge = _weeklyChallengeFromData(document.id, snapshot.data()!);
+      if (challenge.status == 'published') return challenge;
+      if (challenge.status != 'draft' || !challenge.endsAt.isAfter(now)) {
+        return null;
+      }
+
+      final conflicts = allChallenges.docs.any((other) {
+        if (other.id == challengeId) return false;
+        final otherChallenge = _weeklyChallengeFromData(other.id, other.data());
+        return otherChallenge.status == 'published' &&
+            challenge.startsAt.isBefore(otherChallenge.endsAt) &&
+            challenge.endsAt.isAfter(otherChallenge.startsAt);
+      });
+      if (conflicts) return null;
+
+      transaction.update(document, {
+        'status': 'published',
+        'publishedAt': now.toUtc(),
+      });
+      transaction.set(publishLock, {'updatedAt': now.toUtc()});
+      return _copyWeeklyChallenge(challenge, status: 'published');
+    });
+  }
+
+  @override
+  Future<bool> joinWeeklyChallenge({
+    required int userId,
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final challengeDocument = _weeklyChallenges().doc(challengeId);
+    final participation = _weeklyChallengeParticipation(userId)
+        .doc(challengeId);
+    return _firestore.runTransaction((transaction) async {
+      final challengeSnapshot = await transaction.get(challengeDocument);
+      final participationSnapshot = await transaction.get(participation);
+      final data = challengeSnapshot.data();
+      if (data == null) return false;
+      final challenge = _weeklyChallengeFromData(challengeId, data);
+      if (challenge.status != 'published' ||
+          now.isBefore(challenge.startsAt) ||
+          !now.isBefore(challenge.endsAt)) {
+        return false;
+      }
+      if (participationSnapshot.exists) return true;
+      transaction.create(participation, {
+        'joinedAt': now.toUtc(),
+        'progress': 0,
+        'completedAt': null,
+        'pointsAwarded': 0,
+      });
+      return true;
+    });
+  }
+
+  @override
+  Future<WeeklyChallengeProgress?> weeklyChallengeProgress({
+    required int userId,
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final challengeDocument = _weeklyChallenges().doc(challengeId);
+    final challengeSnapshot = await challengeDocument.get();
+    final challengeData = challengeSnapshot.data();
+    if (challengeData == null) return null;
+    final challenge = _weeklyChallengeFromData(challengeId, challengeData);
+    final participation = _weeklyChallengeParticipation(userId)
+        .doc(challengeId);
+    final participationSnapshot = await participation.get();
+    final participationData = participationSnapshot.data();
+    if (participationData == null) return null;
+
+    final joinedAt = _dateField(participationData, 'joinedAt');
+    final existingCompletion = participationData['completedAt'];
+    if (existingCompletion != null) {
+      return _weeklyChallengeProgressFromData(challenge, participationData);
+    }
+
+    final activities = await listActivities(
+      userId: userId,
+      from: joinedAt,
+      until: challenge.endsAt,
+    );
+    final result = calculateWeeklyChallengeProgress(
+      challenge: challenge,
+      joinedAt: joinedAt,
+      activities: activities,
+    );
+    final counter = _firestore.collection('_counters').doc('activities');
+    await _firestore.runTransaction((transaction) async {
+      final currentParticipation = await transaction.get(participation);
+      final currentChallenge = await transaction.get(challengeDocument);
+      final currentData = currentParticipation.data();
+      if (currentData == null || currentData['completedAt'] != null) return;
+      if (currentChallenge.data() == null) {
+        throw StateError(
+          'Weekly challenge disappeared during progress update.',
+        );
+      }
+
+      if (result.completedAt == null) {
+        transaction.update(participation, {
+          'progress': result.progress,
+          'updatedAt': now.toUtc(),
+        });
+        return;
+      }
+
+      final counterSnapshot = await transaction.get(counter);
+      final activityId =
+          (_optionalIntField(counterSnapshot.data(), 'value') ?? 0) + 1;
+      final completionActivity = <String, Object?>{
+        'id': activityId,
+        'title': 'Tantangan selesai: ${challenge.title}',
+        'subtitle': 'Tantangan mingguan diselesaikan',
+        'category': 'Tantangan',
+        'wasteType': 'Tantangan mingguan',
+        'points': challenge.rewardPoints,
+        'confidence': null,
+        'occurredAt': result.completedAt,
+      };
+      transaction.update(participation, {
+        'progress': result.progress,
+        'completedAt': result.completedAt,
+        'pointsAwarded': challenge.rewardPoints,
+        'completionActivityId': activityId,
+        'updatedAt': now.toUtc(),
+      });
+      transaction.create(
+        _activities(userId).doc('$activityId'),
+        completionActivity,
+      );
+      transaction.set(counter, {'value': activityId});
+    });
+
+    final updatedParticipation = await participation.get();
+    final updatedData = updatedParticipation.data();
+    if (updatedData == null) {
+      throw StateError('Weekly challenge participation disappeared.');
+    }
+    return _weeklyChallengeProgressFromData(challenge, updatedData);
+  }
+
+  @override
+  Future<List<WeeklyChallengeProgress>> weeklyChallengeHistory({
+    required int userId,
+    required DateTime now,
+  }) async {
+    final snapshot = await _weeklyChallengeParticipation(userId).get();
+    final history = await Future.wait(
+      snapshot.docs.map((document) async {
+        final progress = await weeklyChallengeProgress(
+          userId: userId,
+          challengeId: document.id,
+          now: now,
+        );
+        if (progress == null) {
+          throw StateError(
+            'Weekly challenge participation has no challenge record.',
+          );
+        }
+        return progress;
+      }),
+    );
+    history.sort(
+      (left, right) =>
+          right.challenge.startsAt.compareTo(left.challenge.startsAt),
+    );
+    return history;
+  }
+
+  @override
+  Future<void> refreshWeeklyChallengeProgress({
+    required int userId,
+    required DateTime now,
+  }) async {
+    final challenge = await currentWeeklyChallenge(now: now);
+    if (challenge == null) return;
+    await weeklyChallengeProgress(
+      userId: userId,
+      challengeId: challenge.id,
+      now: now,
+    );
   }
 
   @override
@@ -545,6 +857,12 @@ class FirestorePilaraRepository implements PilaraRepository {
   CollectionReference<DocumentData> _activities(int userId) =>
       _firestore.collection('users/$userId/activities');
 
+  CollectionReference<DocumentData> _weeklyChallenges() =>
+      _firestore.collection('weekly_challenges');
+
+  CollectionReference<DocumentData> _weeklyChallengeParticipation(int userId) =>
+      _firestore.collection('users/$userId/weekly_challenge_participation');
+
   CollectionReference<DocumentData> _tutorialProgress(int userId) =>
       _firestore.collection('users/$userId/tutorial_progress');
 
@@ -563,6 +881,55 @@ class FirestorePilaraRepository implements PilaraRepository {
     description: _stringField(data, 'description'),
     startsAt: _dateField(data, 'startsAt'),
     reminderMinutesBefore: _optionalIntField(data, 'reminderMinutesBefore'),
+  );
+
+  WeeklyChallenge _weeklyChallengeFromData(String id, DocumentData data) {
+    final objectiveType = _stringField(data, 'objectiveType');
+    final status = _stringField(data, 'status');
+    if (!weeklyChallengeObjectiveTypes.contains(objectiveType) ||
+        !{'draft', 'published'}.contains(status)) {
+      throw StateError('Firestore weekly challenge has invalid configuration.');
+    }
+    return WeeklyChallenge(
+      id: id,
+      title: _stringField(data, 'title'),
+      description: _stringField(data, 'description'),
+      objectiveType: objectiveType,
+      target: _intField(data, 'target'),
+      startsAt: _dateField(data, 'startsAt'),
+      endsAt: _dateField(data, 'endsAt'),
+      status: status,
+      rewardPoints:
+          _optionalIntField(data, 'rewardPoints') ?? pointsPerWeeklyChallenge,
+    );
+  }
+
+  WeeklyChallengeProgress _weeklyChallengeProgressFromData(
+    WeeklyChallenge challenge,
+    DocumentData data,
+  ) => WeeklyChallengeProgress(
+    challenge: challenge,
+    joinedAt: _dateField(data, 'joinedAt'),
+    progress: _intField(data, 'progress'),
+    pointsAwarded: _intField(data, 'pointsAwarded'),
+    completedAt: data['completedAt'] == null
+        ? null
+        : _dateField(data, 'completedAt'),
+  );
+
+  WeeklyChallenge _copyWeeklyChallenge(
+    WeeklyChallenge challenge, {
+    required String status,
+  }) => WeeklyChallenge(
+    id: challenge.id,
+    title: challenge.title,
+    description: challenge.description,
+    objectiveType: challenge.objectiveType,
+    target: challenge.target,
+    startsAt: challenge.startsAt,
+    endsAt: challenge.endsAt,
+    status: status,
+    rewardPoints: challenge.rewardPoints,
   );
 
   CommunityEvent _eventFromData(
@@ -605,6 +972,7 @@ class FirestorePilaraRepository implements PilaraRepository {
     createdAt: _dateField(data, 'createdAt'),
     bio: _optionalStringField(data, 'bio') ?? '',
     avatarUrl: _optionalStringField(data, 'avatarUrl'),
+    isAdmin: _optionalStringField(data, 'role') == 'admin',
   );
 
   Map<String, Object?> _activityFromData(DocumentData data) => {
@@ -614,6 +982,7 @@ class FirestorePilaraRepository implements PilaraRepository {
     'category': _stringField(data, 'category'),
     'wasteType': _stringField(data, 'wasteType'),
     'points': _intField(data, 'points'),
+    'timezoneOffsetMinutes': _optionalIntField(data, 'timezoneOffsetMinutes'),
     'confidence': (data['confidence'] as num?)?.toDouble(),
     'materials': _materialsField(data),
     'weightKg': _optionalDoubleField(data, 'weightKg') ?? 0,

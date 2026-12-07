@@ -222,6 +222,7 @@ class PilaraApi {
       'POST',
       '/api/me/deposits',
       body: {
+        'timezoneOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
         'materials': materials
             .map((item) => {
                   'material': item.material,
@@ -277,6 +278,94 @@ class PilaraApi {
     await _request(
       'DELETE',
       '/api/me/tutorial-progress/${Uri.encodeComponent(tutorialId)}',
+    );
+  }
+
+  Future<WeeklyChallengeSnapshot> weeklyChallenge() async {
+    final response = await _request('GET', '/api/me/weekly-challenge');
+    final challenge = response['challenge'];
+    final participation = response['participation'];
+    return WeeklyChallengeSnapshot(
+      challenge: challenge == null
+          ? null
+          : WeeklyChallenge.fromJson(_object(challenge, 'challenge')),
+      participation: participation == null
+          ? null
+          : WeeklyChallengeParticipation.fromJson(
+              _object(participation, 'participation'),
+            ),
+    );
+  }
+
+  Future<WeeklyChallengeParticipation> joinWeeklyChallenge(
+    String challengeId,
+  ) async {
+    final response = await _request(
+      'POST',
+      '/api/me/weekly-challenges/${Uri.encodeComponent(challengeId)}/join',
+    );
+    return WeeklyChallengeParticipation.fromJson(
+      _object(response['participation'], 'participation'),
+    );
+  }
+
+  Future<List<WeeklyChallengeHistoryEntry>> weeklyChallengeHistory() async {
+    final response = await _request(
+      'GET',
+      '/api/me/weekly-challenges/history',
+    );
+    return _list(response['history'], 'history')
+        .map(
+          (item) => WeeklyChallengeHistoryEntry.fromJson(
+            _object(item, 'weeklyChallengeHistory'),
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<WeeklyChallenge>> adminWeeklyChallenges() async {
+    final response = await _request('GET', '/api/admin/weekly-challenges');
+    return _list(response['weeklyChallenges'], 'weeklyChallenges')
+        .map(
+          (item) => WeeklyChallenge.fromJson(_object(item, 'weeklyChallenge')),
+        )
+        .toList();
+  }
+
+  Future<WeeklyChallenge> createWeeklyChallenge({
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startDate,
+  }) async {
+    final date = '${startDate.year.toString().padLeft(4, '0')}-'
+        '${startDate.month.toString().padLeft(2, '0')}-'
+        '${startDate.day.toString().padLeft(2, '0')}';
+    final response = await _request(
+      'POST',
+      '/api/admin/weekly-challenges',
+      body: {
+        'title': title,
+        'description': description,
+        'objectiveType': objectiveType,
+        'target': target,
+        'startDate': date,
+      },
+    );
+    return WeeklyChallenge.fromJson(
+      _object(response['challenge'], 'challenge'),
+    );
+  }
+
+  Future<WeeklyChallenge> publishWeeklyChallenge(String challengeId) async {
+    final response = await _request(
+      'POST',
+      '/api/admin/weekly-challenges/'
+          '${Uri.encodeComponent(challengeId)}/publish',
+    );
+    return WeeklyChallenge.fromJson(
+      _object(response['challenge'], 'challenge'),
     );
   }
 
@@ -429,6 +518,7 @@ class AppUser {
     required this.email,
     this.bio = '',
     this.avatarUrl,
+    this.isAdmin = false,
   });
 
   final int id;
@@ -436,6 +526,7 @@ class AppUser {
   final String email;
   final String bio;
   final String? avatarUrl;
+  final bool isAdmin;
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
         id: _integer(json['id'], 'id'),
@@ -444,6 +535,7 @@ class AppUser {
         bio: json['bio'] is String ? json['bio'] as String : '',
         avatarUrl:
             json['avatarUrl'] is String ? json['avatarUrl'] as String : null,
+        isAdmin: json['isAdmin'] == true,
       );
 }
 
@@ -616,6 +708,120 @@ class TutorialProgress {
         pointsAwarded: json.containsKey('pointsAwarded')
             ? _integer(json['pointsAwarded'], 'pointsAwarded')
             : 0,
+      );
+}
+
+class WeeklyChallenge {
+  const WeeklyChallenge({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.objectiveType,
+    required this.target,
+    required this.startsAt,
+    required this.endsAt,
+    required this.status,
+    required this.rewardPoints,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String objectiveType;
+  final int target;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final String status;
+  final int rewardPoints;
+
+  factory WeeklyChallenge.fromJson(Map<String, dynamic> json) =>
+      WeeklyChallenge(
+        id: _string(json['id'], 'id'),
+        title: _string(json['title'], 'title'),
+        description: _string(json['description'], 'description'),
+        objectiveType: _string(json['objectiveType'], 'objectiveType'),
+        target: _integer(json['target'], 'target'),
+        startsAt:
+            DateTime.parse(_string(json['startsAt'], 'startsAt')).toLocal(),
+        endsAt: DateTime.parse(_string(json['endsAt'], 'endsAt')).toLocal(),
+        status: _string(json['status'], 'status'),
+        rewardPoints: _integer(json['rewardPoints'], 'rewardPoints'),
+      );
+}
+
+class WeeklyChallengeParticipation {
+  const WeeklyChallengeParticipation({
+    required this.joinedAt,
+    required this.progress,
+    required this.pointsAwarded,
+    this.completedAt,
+  });
+
+  final DateTime joinedAt;
+  final int progress;
+  final int pointsAwarded;
+  final DateTime? completedAt;
+
+  bool get isCompleted => completedAt != null;
+
+  factory WeeklyChallengeParticipation.fromJson(
+    Map<String, dynamic> json,
+  ) =>
+      WeeklyChallengeParticipation(
+        joinedAt:
+            DateTime.parse(_string(json['joinedAt'], 'joinedAt')).toLocal(),
+        progress: _integer(json['progress'], 'progress'),
+        pointsAwarded: _integer(json['pointsAwarded'], 'pointsAwarded'),
+        completedAt: json['completedAt'] == null
+            ? null
+            : DateTime.parse(
+                _string(json['completedAt'], 'completedAt'),
+              ).toLocal(),
+      );
+}
+
+class WeeklyChallengeSnapshot {
+  const WeeklyChallengeSnapshot({
+    required this.challenge,
+    required this.participation,
+  });
+
+  final WeeklyChallenge? challenge;
+  final WeeklyChallengeParticipation? participation;
+}
+
+class WeeklyChallengeHistoryEntry {
+  const WeeklyChallengeHistoryEntry({
+    required this.challenge,
+    required this.joinedAt,
+    required this.progress,
+    required this.pointsAwarded,
+    this.completedAt,
+  });
+
+  final WeeklyChallenge challenge;
+  final DateTime joinedAt;
+  final int progress;
+  final int pointsAwarded;
+  final DateTime? completedAt;
+
+  bool get isCompleted => completedAt != null;
+
+  factory WeeklyChallengeHistoryEntry.fromJson(
+    Map<String, dynamic> json,
+  ) =>
+      WeeklyChallengeHistoryEntry(
+        challenge:
+            WeeklyChallenge.fromJson(_object(json['challenge'], 'challenge')),
+        joinedAt:
+            DateTime.parse(_string(json['joinedAt'], 'joinedAt')).toLocal(),
+        progress: _integer(json['progress'], 'progress'),
+        pointsAwarded: _integer(json['pointsAwarded'], 'pointsAwarded'),
+        completedAt: json['completedAt'] == null
+            ? null
+            : DateTime.parse(
+                _string(json['completedAt'], 'completedAt'),
+              ).toLocal(),
       );
 }
 

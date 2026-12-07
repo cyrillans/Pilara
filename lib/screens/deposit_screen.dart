@@ -146,9 +146,16 @@ class _DepositScreenState extends State<DepositScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${isEnglish ? 'Estimated CO₂e' : 'Estimasi CO₂e'}: '
-                    '${estimatedCo2e.toStringAsFixed(2)} kg',
+                    '${isEnglish ? 'Estimated avoided CO₂e' : 'Estimasi CO₂e yang dihindari'}: '
+                    '${estimatedCo2e.toStringAsFixed(2)} kg CO₂e',
                     style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isEnglish
+                        ? 'For example, 3 kg mixed paper × 3.990617 kg CO₂e/kg = 11.97 kg CO₂e avoided. This is an EPA WARM comparison with US average landfill disposal, not direct emissions from the deposit.'
+                        : 'Contoh: 3 kg kertas campuran × 3,990617 kg CO₂e/kg = 11,97 kg CO₂e yang dihindari. Ini perbandingan EPA WARM dengan rata-rata penimbunan sampah di AS, bukan emisi langsung dari setoran.',
+                    style: theme.textTheme.bodySmall,
                   ),
                 ],
               ),
@@ -157,8 +164,8 @@ class _DepositScreenState extends State<DepositScreen> {
           const SizedBox(height: 12),
           Text(
             isEnglish
-                ? 'Deposits are self-reported. The CO₂e figure is an educational estimate, not verified impact. Each deposit record earns 10 points once.'
-                : 'Setoran dicatat berdasarkan laporanmu sendiri. Estimasi CO₂e bersifat edukatif, bukan dampak terverifikasi. Setiap catatan setoran mendapat 10 poin satu kali.',
+                ? 'Deposits are self-reported. The CO₂e figure is an educational estimate, not verified impact. Only the first deposit on each local calendar day earns 10 points; later deposits that day earn 0.'
+                : 'Setoran dicatat berdasarkan laporanmu sendiri. Estimasi CO₂e bersifat edukatif, bukan dampak terverifikasi. Hanya setoran pertama pada setiap hari kalender lokal yang mendapat 10 poin; setoran berikutnya pada hari yang sama mendapat 0.',
             style: theme.textTheme.bodySmall,
           ),
           if (_error != null) ...[

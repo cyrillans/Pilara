@@ -24,13 +24,13 @@ class PointsGuideScreen extends StatelessWidget {
             _PointRule(
               Icons.local_shipping_outlined,
               'Waste deposit',
-              'Each self-reported deposit earns 10 points once, even when it contains multiple materials.',
-              '+10',
+              'The first self-reported deposit on each local calendar day earns 10 points, even when it contains multiple materials. Later deposits that day earn 0.',
+              '+10/day',
             ),
             _PointRule(
               Icons.emoji_events_outlined,
               'Weekly challenge',
-              'Earn points after completion is verified. Challenge verification is not active yet.',
+              'Complete the in-app activity target after joining to earn 25 points once. Activity records are not independently verified.',
               '+25',
             ),
           ]
@@ -50,13 +50,13 @@ class PointsGuideScreen extends StatelessWidget {
             _PointRule(
               Icons.local_shipping_outlined,
               'Setoran sampah',
-              'Satu catatan setoran mandiri memberi 10 poin, meskipun berisi beberapa jenis material.',
-              '+10',
+              'Setoran mandiri pertama pada setiap hari kalender lokal memberi 10 poin, meskipun berisi beberapa jenis material. Setoran berikutnya pada hari yang sama mendapat 0.',
+              '+10/hari',
             ),
             _PointRule(
               Icons.emoji_events_outlined,
               'Tantangan mingguan',
-              'Poin diberikan setelah penyelesaian terverifikasi. Verifikasi tantangan belum aktif.',
+              'Selesaikan target aktivitas yang tercatat di aplikasi setelah menekan Ikuti untuk mendapat 25 poin satu kali. Aktivitas tidak diverifikasi secara independen.',
               '+25',
             ),
           ];
@@ -64,8 +64,8 @@ class PointsGuideScreen extends StatelessWidget {
         ? 'Level 1 starts at 100 points. Each next level needs 100 more: Level 2 at 200, Level 3 at 300, Level 4 at 400, and so on without a cap.'
         : 'Level 1 dimulai pada 100 poin. Setiap level berikutnya membutuhkan 100 poin lagi: Level 2 pada 200, Level 3 pada 300, Level 4 pada 400, dan seterusnya tanpa batas.';
     final statusNote = isEnglish
-        ? 'A deposit streak counts consecutive local calendar days with at least one deposit. Points from actions before this update are unchanged.'
-        : 'Streak setoran menghitung hari kalender lokal berurutan yang memiliki setidaknya satu setoran. Poin dari aktivitas sebelum pembaruan ini tidak berubah.';
+        ? 'A deposit streak counts consecutive local calendar days with at least one deposit. Deposit history is normalized to award points for at most one deposit per local day.'
+        : 'Streak setoran menghitung hari kalender lokal berurutan yang memiliki setidaknya satu setoran. Riwayat setoran diselaraskan agar poin hanya diberikan untuk maksimal satu setoran per hari lokal.';
 
     return Scaffold(
       appBar: AppBar(

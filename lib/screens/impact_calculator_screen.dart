@@ -60,6 +60,7 @@ class _ImpactCalculatorState extends State<_ImpactCalculator> {
   final _weightController = TextEditingController();
   ImpactMaterial _material = ImpactMaterial.paper;
   double? _result;
+  double? _calculatedWeight;
   String? _error;
 
   @override
@@ -79,12 +80,14 @@ class _ImpactCalculatorState extends State<_ImpactCalculator> {
             ? 'Enter a valid weight in kilograms.'
             : 'Masukkan berat dalam kilogram yang valid.';
         _result = null;
+        _calculatedWeight = null;
       });
       return;
     }
 
     setState(() {
       _error = null;
+      _calculatedWeight = parsed;
       _result = calculateCo2eSavings(_material, parsed);
     });
   }
@@ -140,6 +143,7 @@ class _ImpactCalculatorState extends State<_ImpactCalculator> {
             setState(() {
               _material = material;
               _result = null;
+              _calculatedWeight = null;
               _error = null;
             });
           },
@@ -157,6 +161,7 @@ class _ImpactCalculatorState extends State<_ImpactCalculator> {
           ),
           onChanged: (_) => setState(() {
             _result = null;
+            _calculatedWeight = null;
             _error = null;
           }),
         ),
@@ -180,18 +185,31 @@ class _ImpactCalculatorState extends State<_ImpactCalculator> {
                 children: [
                   Text(
                     isEnglish
-                        ? 'Estimated avoided emissions'
-                        : 'Estimasi emisi yang dihindari',
+                        ? 'Estimated avoided emissions (CO₂e)'
+                        : 'Estimasi emisi yang dihindari (CO₂e)',
                     style: theme.textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${result.toStringAsFixed(3)} kg CO₂e',
+                    '${result.toStringAsFixed(2)} kg CO₂e avoided',
                     style: theme.textTheme.headlineSmall?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  if (_calculatedWeight case final weight?) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      isEnglish
+                          ? '${weight.toStringAsFixed(2)} kg ${_material.label(true)} × '
+                              '${_material.kgCo2eSavedPerKg.toStringAsFixed(6)} '
+                              'kg CO₂e/kg = ${result.toStringAsFixed(2)} kg CO₂e avoided.'
+                          : '${weight.toStringAsFixed(2)} kg ${_material.label(false)} × '
+                              '${_material.kgCo2eSavedPerKg.toStringAsFixed(6)} '
+                              'kg CO₂e/kg = ${result.toStringAsFixed(2)} kg CO₂e dihindari.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -200,8 +218,8 @@ class _ImpactCalculatorState extends State<_ImpactCalculator> {
         const SizedBox(height: 20),
         Text(
           isEnglish
-              ? 'Educational estimate only. Factors compare recycling or composting with US average landfill disposal and are not Indonesia-specific.'
-              : 'Hanya estimasi edukatif. Faktor membandingkan daur ulang atau pengomposan dengan rata-rata penimbunan sampah di AS, bukan data khusus Indonesia.',
+              ? 'This estimates emissions avoided by comparing recycling or composting with US average landfill disposal. It is not the emissions from your material, a measured result, or Indonesia-specific data.'
+              : 'Ini memperkirakan emisi yang dihindari dengan membandingkan daur ulang atau pengomposan terhadap rata-rata penimbunan sampah di AS. Angka ini bukan emisi dari materialmu, bukan hasil pengukuran, dan bukan data khusus Indonesia.',
           style: theme.textTheme.bodySmall,
         ),
         TextButton.icon(

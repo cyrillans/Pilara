@@ -1,8 +1,15 @@
 const pointsPerScan = 1;
 const pointsPerTutorialCompletion = 10;
 const pointsPerDeposit = 10;
+const pointsPerWeeklyChallenge = 25;
 const maxDepositMaterials = 6;
 const maxDepositWeightKg = 10000.0;
+const weeklyChallengeScanCount = 'scan_count';
+const weeklyChallengeUniqueWasteTypes = 'unique_waste_types';
+const weeklyChallengeObjectiveTypes = {
+  weeklyChallengeScanCount,
+  weeklyChallengeUniqueWasteTypes,
+};
 
 const depositCo2eFactorsKgPerKg = {
   'paper': 3.990617,
@@ -29,10 +36,15 @@ class DepositMaterial {
 }
 
 class Deposit {
-  const Deposit({required this.materials, required this.occurredAt});
+  const Deposit({
+    required this.materials,
+    required this.occurredAt,
+    required this.timezoneOffsetMinutes,
+  });
 
   final List<DepositMaterial> materials;
   final DateTime occurredAt;
+  final int timezoneOffsetMinutes;
 
   double get totalWeightKg =>
       materials.fold(0, (total, item) => total + item.weightKg);
@@ -41,19 +53,76 @@ class Deposit {
       materials.fold(0, (total, item) => total + item.estimatedCo2eKg);
 }
 
+DateTime localCalendarDay(DateTime instant, int timezoneOffsetMinutes) {
+  final local = instant.toUtc().add(Duration(minutes: timezoneOffsetMinutes));
+  return DateTime.utc(local.year, local.month, local.day);
+}
+
+String localCalendarDateKey(DateTime instant, int timezoneOffsetMinutes) {
+  final day = localCalendarDay(instant, timezoneOffsetMinutes);
+  return '${day.year.toString().padLeft(4, '0')}-'
+      '${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
+}
+
+Map<int, int> calculateDailyDepositPoints({
+  required Iterable<Map<String, Object?>> activities,
+  required int timezoneOffsetMinutes,
+}) {
+  final deposits =
+      activities.where((activity) => activity['category'] == 'Disetor').toList()
+        ..sort((left, right) {
+          final timeOrder = DateTime.parse(left['occurredAt']! as String)
+              .compareTo(DateTime.parse(right['occurredAt']! as String));
+          if (timeOrder != 0) return timeOrder;
+          return (left['id']! as int).compareTo(right['id']! as int);
+        });
+
+  final maximumPointsByDay = <String, int>{};
+  for (final deposit in deposits) {
+    final offset = deposit['timezoneOffsetMinutes'];
+    final depositOffset = offset is int ? offset : timezoneOffsetMinutes;
+    final dayKey = localCalendarDateKey(
+      DateTime.parse(deposit['occurredAt']! as String),
+      depositOffset,
+    );
+    final storedPoints = deposit['points']! as int;
+    final cappedPoints = storedPoints.clamp(0, pointsPerDeposit).toInt();
+    final previousMaximum = maximumPointsByDay[dayKey] ?? 0;
+    if (cappedPoints > previousMaximum) {
+      maximumPointsByDay[dayKey] = cappedPoints;
+    }
+  }
+
+  final seenDays = <String>{};
+  final pointsByActivityId = <int, int>{};
+  for (final deposit in deposits) {
+    final offset = deposit['timezoneOffsetMinutes'];
+    final depositOffset = offset is int ? offset : timezoneOffsetMinutes;
+    final dayKey = localCalendarDateKey(
+      DateTime.parse(deposit['occurredAt']! as String),
+      depositOffset,
+    );
+    final activityId = deposit['id']! as int;
+    pointsByActivityId[activityId] = seenDays.add(dayKey)
+        ? maximumPointsByDay[dayKey] ?? 0
+        : 0;
+  }
+  return pointsByActivityId;
+}
+
 int calculateDepositStreak({
   required Iterable<DateTime> depositTimes,
   required DateTime now,
   required int timezoneOffsetMinutes,
 }) {
-  DateTime localDay(DateTime instant) {
-    final local = instant.toUtc().add(Duration(minutes: timezoneOffsetMinutes));
-    return DateTime.utc(local.year, local.month, local.day);
-  }
-
-  final today = localDay(now);
-  final days = depositTimes.map(localDay).toSet().toList()
-    ..sort((a, b) => b.compareTo(a));
+  final today = localCalendarDay(now, timezoneOffsetMinutes);
+  final days =
+      depositTimes
+          .map((instant) => localCalendarDay(instant, timezoneOffsetMinutes))
+          .toSet()
+          .toList()
+        ..sort((a, b) => b.compareTo(a));
   if (days.isEmpty ||
       days.first.isAfter(today) ||
       days.first.isBefore(today.subtract(const Duration(days: 1)))) {
@@ -78,6 +147,7 @@ class AppUser {
     required this.createdAt,
     this.bio = '',
     this.avatarUrl,
+    this.isAdmin = false,
   });
 
   final int id;
@@ -86,6 +156,7 @@ class AppUser {
   final DateTime createdAt;
   final String bio;
   final String? avatarUrl;
+  final bool isAdmin;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -94,6 +165,7 @@ class AppUser {
     'createdAt': createdAt.toUtc().toIso8601String(),
     'bio': bio,
     'avatarUrl': avatarUrl,
+    'isAdmin': isAdmin,
   };
 }
 
@@ -136,6 +208,126 @@ class TutorialProgress {
     'completedSteps': completedSteps,
     'updatedAt': updatedAt.toUtc().toIso8601String(),
   };
+}
+
+class WeeklyChallenge {
+  const WeeklyChallenge({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.objectiveType,
+    required this.target,
+    required this.startsAt,
+    required this.endsAt,
+    required this.status,
+    this.rewardPoints = pointsPerWeeklyChallenge,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String objectiveType;
+  final int target;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final String status;
+  final int rewardPoints;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'description': description,
+    'objectiveType': objectiveType,
+    'target': target,
+    'startsAt': startsAt.toUtc().toIso8601String(),
+    'endsAt': endsAt.toUtc().toIso8601String(),
+    'status': status,
+    'rewardPoints': rewardPoints,
+  };
+}
+
+class WeeklyChallengeProgress {
+  const WeeklyChallengeProgress({
+    required this.challenge,
+    required this.joinedAt,
+    required this.progress,
+    required this.pointsAwarded,
+    this.completedAt,
+  });
+
+  final WeeklyChallenge challenge;
+  final DateTime joinedAt;
+  final int progress;
+  final int pointsAwarded;
+  final DateTime? completedAt;
+
+  bool get isCompleted => completedAt != null;
+
+  Map<String, Object?> toJson() => {
+    'challenge': challenge.toJson(),
+    'joinedAt': joinedAt.toUtc().toIso8601String(),
+    'progress': progress,
+    'completedAt': completedAt?.toUtc().toIso8601String(),
+    'pointsAwarded': pointsAwarded,
+  };
+}
+
+class WeeklyChallengeProgressResult {
+  const WeeklyChallengeProgressResult({
+    required this.progress,
+    this.completedAt,
+  });
+
+  final int progress;
+  final DateTime? completedAt;
+}
+
+WeeklyChallengeProgressResult calculateWeeklyChallengeProgress({
+  required WeeklyChallenge challenge,
+  required DateTime joinedAt,
+  required Iterable<Map<String, Object?>> activities,
+}) {
+  final scans =
+      activities.where((activity) {
+        if (activity['category'] != 'Dipilah') return false;
+        final occurredAt = DateTime.parse(activity['occurredAt']! as String)
+            .toUtc();
+        return !occurredAt.isBefore(joinedAt.toUtc()) &&
+            occurredAt.isBefore(challenge.endsAt.toUtc());
+      }).toList()..sort(
+        (left, right) =>
+            DateTime.parse(left['occurredAt']! as String)
+                .compareTo(DateTime.parse(right['occurredAt']! as String)),
+      );
+
+  if (challenge.objectiveType == weeklyChallengeScanCount) {
+    final completed = scans.length >= challenge.target;
+    return WeeklyChallengeProgressResult(
+      progress: scans.length.clamp(0, challenge.target).toInt(),
+      completedAt: completed
+          ? DateTime.parse(scans[challenge.target - 1]['occurredAt']! as String)
+                .toUtc()
+          : null,
+    );
+  }
+  if (challenge.objectiveType == weeklyChallengeUniqueWasteTypes) {
+    final wasteTypes = <String>{};
+    DateTime? completedAt;
+    for (final scan in scans) {
+      wasteTypes.add(scan['wasteType']! as String);
+      if (wasteTypes.length >= challenge.target) {
+        completedAt = DateTime.parse(scan['occurredAt']! as String).toUtc();
+        break;
+      }
+    }
+    return WeeklyChallengeProgressResult(
+      progress: wasteTypes.length.clamp(0, challenge.target).toInt(),
+      completedAt: completedAt,
+    );
+  }
+  throw StateError(
+    'Weekly challenge objective "${challenge.objectiveType}" is unsupported.',
+  );
 }
 
 class CommunityEvent {
@@ -274,6 +466,38 @@ abstract interface class PilaraRepository {
   Future<void> deleteTutorialProgress({
     required int userId,
     required String tutorialId,
+  });
+  Future<List<WeeklyChallenge>> listWeeklyChallenges();
+  Future<WeeklyChallenge?> currentWeeklyChallenge({required DateTime now});
+  Future<WeeklyChallenge> createWeeklyChallenge({
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startsAt,
+    required DateTime endsAt,
+  });
+  Future<WeeklyChallenge?> publishWeeklyChallenge({
+    required String challengeId,
+    required DateTime now,
+  });
+  Future<bool> joinWeeklyChallenge({
+    required int userId,
+    required String challengeId,
+    required DateTime now,
+  });
+  Future<WeeklyChallengeProgress?> weeklyChallengeProgress({
+    required int userId,
+    required String challengeId,
+    required DateTime now,
+  });
+  Future<List<WeeklyChallengeProgress>> weeklyChallengeHistory({
+    required int userId,
+    required DateTime now,
+  });
+  Future<void> refreshWeeklyChallengeProgress({
+    required int userId,
+    required DateTime now,
   });
   Future<List<CommunityEvent>> listEvents({
     required int userId,

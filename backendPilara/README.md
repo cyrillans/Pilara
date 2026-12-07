@@ -84,6 +84,12 @@ Semua respons menggunakan JSON.
 | `GET` | `/api/me/tutorial-progress` | Bearer | Ambil progres tutorial akun aktif |
 | `PUT` | `/api/me/tutorial-progress/{tutorialId}` | Bearer | Simpan langkah; penyelesaian penuh memberi 10 poin satu kali |
 | `DELETE` | `/api/me/tutorial-progress/{tutorialId}` | Bearer | Hapus progres tutorial |
+| `GET` | `/api/me/weekly-challenge` | Bearer | Tantangan aktif atau terjadwal berikutnya dan progres partisipasi |
+| `POST` | `/api/me/weekly-challenges/{challengeId}/join` | Bearer | Ikuti tantangan yang sedang berlangsung |
+| `GET` | `/api/me/weekly-challenges/history` | Bearer | Riwayat dan hasil akhir tantangan yang diikuti |
+| `GET` | `/api/admin/weekly-challenges` | Bearer admin | Daftar draf, terbit, dan kedaluwarsa |
+| `POST` | `/api/admin/weekly-challenges` | Bearer admin | Buat draf tantangan |
+| `POST` | `/api/admin/weekly-challenges/{challengeId}/publish` | Bearer admin | Terbitkan tantangan jika jadwalnya belum dipakai |
 | `GET` | `/api/me/events` | Bearer | Daftar acara terpublikasi yang belum dimulai dan status pendaftaran akun |
 | `POST` | `/api/me/events/{eventId}/registration` | Bearer | Daftar ke acara jika kapasitas masih tersedia |
 | `DELETE` | `/api/me/events/{eventId}/registration` | Bearer | Batalkan pendaftaran acara |
@@ -160,6 +166,24 @@ menandai tutorial sudah dimulai. Pelaporan semua langkah memberi 10 poin satu
 kali per materi dan aktivitasnya muncul di riwayat. Menghapus progres dengan
 `DELETE` tidak menarik kembali poin yang sudah diterima dan tidak mengizinkan
 reward yang sama diberikan ulang.
+Tantangan mingguan berlangsung Senin 00.00 WIB hingga Senin berikutnya pukul
+00.00 WIB. Operator membuat draf lewat endpoint admin dengan tanggal mulai
+format `YYYY-MM-DD` yang harus jatuh pada hari Senin, lalu menerbitkannya.
+Tantangan untuk minggu yang sedang berjalan boleh diterbitkan selama periodenya
+belum berakhir; tantangan untuk pekan yang sudah lewat ditolak. Jadwal terbit
+yang bertumpang tindih juga ditolak, sedangkan tantangan lama tetap disimpan
+untuk arsip. Pengguna harus menekan Ikuti saat tantangan sedang berlangsung
+agar hanya aktivitas setelah waktu bergabung yang dihitung. Objektif yang
+tersedia adalah jumlah scan berhasil (`scan_count`) atau kategori sampah unik
+(`unique_waste_types`). Penyelesaian memberi 25 poin satu kali dan dicatat pada
+riwayat aktivitas. Catatan aktivitas adalah bukti penggunaan aplikasi, bukan
+verifikasi independen terhadap kegiatan fisik.
+
+Akses admin ditentukan server-side dari `users/{id}.role == "admin"`. Untuk
+menjadikan akun operator, ubah field `role` pada dokumen akun yang tepat melalui
+konsol Firebase atau lingkungan tepercaya yang memakai Firebase Admin SDK.
+Jangan menyediakan perubahan role melalui klien atau API profil; batasi juga
+aturan Firestore agar aplikasi klien tidak dapat mengubah field `role`.
 Acara tidak dibuat dengan data seed. Operator mengelola dokumen terpublikasi pada
 koleksi Firestore `events`; API hanya menampilkan acara mendatang. Pendaftaran
 disimpan per akun, bersifat idempotent, dan transaksi Firestore memperbarui
@@ -187,6 +211,8 @@ aplikasi Flutter.
   setoran akun. Dokumen setoran juga menyimpan daftar material, berat total,
   serta estimasi CO₂e.
 - `users/{id}/tutorial_progress/{tutorialId}` menyimpan progres tutorial akun.
+- `users/{id}/weekly_challenge_participation/{challengeId}` menyimpan waktu ikut,
+  progres, status selesai, dan satu kali hadiah poin.
 - `users/{id}/event_registrations/{eventId}` menyimpan pendaftaran acara.
 - `users/{id}/agenda/{agendaItemId}` menyimpan jadwal pribadi akun.
 - `events/{eventId}` menyimpan data acara yang dikelola operator:
@@ -195,6 +221,10 @@ aplikasi Flutter.
   dokumen tanpa `published: true` tidak ditampilkan. `description`, `coverImage`,
   `participantCount` (integer, default 0), dan `capacity` (integer positif atau
   null/tidak ada untuk tanpa batas) opsional.
+- `weekly_challenges/{challengeId}` menyimpan tantangan yang dikelola operator:
+  judul, petunjuk, objektif, target, `startsAt`, `endsAt`, status, serta hadiah.
+- `_locks/weekly_challenge_publish` menserialisasi publikasi agar dua operator
+  tidak menerbitkan jadwal yang bertumpang tindih secara bersamaan.
 - `articles/{id}` dan `waste_points/{id}` menyimpan katalog.
 - `_counters/{name}` mengalokasikan ID numerik agar kompatibel dengan Flutter.
 
