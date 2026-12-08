@@ -426,21 +426,145 @@ void main() {
     expect(articles.statusCode, 200);
     expect(jsonDecode(await articles.readAsString())['articles'], hasLength(1));
     expect(points.statusCode, 200);
-    final point =
-        ((jsonDecode(await points.readAsString())
-                        as Map<String, dynamic>)['wastePoints']
-                    as List<dynamic>)
-                .first
-            as Map<String, dynamic>;
-    expect(point['acceptedWaste'], ['Organik']);
-    expect(point['category'], 'Organik');
-    expect(point['city'], 'Pekanbaru');
-    expect(point['accepts'], ['sisa makanan', 'daun', 'ranting', 'kulit buah']);
-    expect(point['openHour'], '08.00');
-    expect(point['closeHour'], '17.00');
-    expect(point['closedDays'], [7]);
-    expect(point['phone'], isNull);
+    expect(jsonDecode(await points.readAsString())['wastePoints'], isEmpty);
   });
+
+  test(
+    'waste-point administration is protected and active points are public',
+    () async {
+      final unauthenticatedAdminList = await app(
+        request('GET', '/api/admin/waste-points'),
+      );
+      expect(unauthenticatedAdminList.statusCode, 401);
+
+      final registration = await app(
+        request(
+          'POST',
+          '/api/auth/register',
+          body: {
+            'name': 'Map Admin',
+            'email': 'map-admin@example.com',
+            'password': 'correct-horse-battery',
+          },
+        ),
+      );
+      token =
+          (jsonDecode(await registration.readAsString()) as Map)['token']
+              as String;
+
+      final pointData = {
+        'name': 'Bank Sampah Contoh',
+        'description': 'Menerima sampah anorganik yang telah dipilah.',
+        'category': 'Anorganik',
+        'address': 'Jl. Contoh No. 10',
+        'city': 'Bandung',
+        'latitude': -6.9147,
+        'longitude': 107.6098,
+        'accepts': ['botol plastik', 'kardus'],
+        'openHour': '08.00',
+        'closeHour': '17.00',
+        'closedDays': [7],
+        'phone': null,
+      };
+      final deniedCreate = await app(
+        request(
+          'POST',
+          '/api/admin/waste-points',
+          bearerToken: token,
+          body: pointData,
+        ),
+      );
+      expect(deniedCreate.statusCode, 403);
+
+      repository.setUserAsAdminForTest(1);
+      final invalidCoordinates = await app(
+        request(
+          'POST',
+          '/api/admin/waste-points',
+          bearerToken: token,
+          body: {...pointData, 'latitude': 120},
+        ),
+      );
+      expect(invalidCoordinates.statusCode, 400);
+
+      final createdResponse = await app(
+        request(
+          'POST',
+          '/api/admin/waste-points',
+          bearerToken: token,
+          body: pointData,
+        ),
+      );
+      expect(createdResponse.statusCode, 201);
+      final created =
+          (jsonDecode(await createdResponse.readAsString())
+                  as Map)['wastePoint']
+              as Map;
+      final pointId = created['id'] as String;
+      expect(created['active'], isTrue);
+      expect(created['rating'], 0);
+      expect(created['acceptedWaste'], ['Anorganik']);
+      expect(DateTime.tryParse(created['createdAt'] as String), isNotNull);
+      expect(DateTime.tryParse(created['updatedAt'] as String), isNotNull);
+
+      final publicResponse = await app(request('GET', '/api/waste-points'));
+      var publicPoints =
+          (jsonDecode(await publicResponse.readAsString())
+                  as Map)['wastePoints']
+              as List;
+      expect(publicPoints, hasLength(1));
+      expect(publicPoints.single['id'], pointId);
+
+      final updatedResponse = await app(
+        request(
+          'PUT',
+          '/api/admin/waste-points/$pointId',
+          bearerToken: token,
+          body: {...pointData, 'name': 'Bank Sampah Diperbarui'},
+        ),
+      );
+      expect(updatedResponse.statusCode, 200);
+      final updated =
+          (jsonDecode(await updatedResponse.readAsString())
+                  as Map)['wastePoint']
+              as Map;
+      expect(updated['name'], 'Bank Sampah Diperbarui');
+      expect(updated['active'], isTrue);
+      expect(DateTime.tryParse(updated['updatedAt'] as String), isNotNull);
+
+      final deactivatedResponse = await app(
+        request(
+          'PATCH',
+          '/api/admin/waste-points/$pointId/active',
+          bearerToken: token,
+          body: {'active': false},
+        ),
+      );
+      expect(deactivatedResponse.statusCode, 200);
+      final deactivated =
+          (jsonDecode(await deactivatedResponse.readAsString())
+                  as Map)['wastePoint']
+              as Map;
+      expect(deactivated['active'], isFalse);
+      expect(DateTime.tryParse(deactivated['updatedAt'] as String), isNotNull);
+
+      final hiddenResponse = await app(request('GET', '/api/waste-points'));
+      publicPoints =
+          (jsonDecode(await hiddenResponse.readAsString())
+                  as Map)['wastePoints']
+              as List;
+      expect(publicPoints, isEmpty);
+
+      final adminListResponse = await app(
+        request('GET', '/api/admin/waste-points', bearerToken: token),
+      );
+      final adminPoints =
+          (jsonDecode(await adminListResponse.readAsString())
+                  as Map)['wastePoints']
+              as List;
+      expect(adminPoints.single['active'], isFalse);
+    },
+  );
 
   test(
     'classification history is authenticated and awards one point per scan',
@@ -1261,6 +1385,99 @@ void main() {
   });
 
   test(
+    'category-count challenge requires every configured scan target',
+    () async {
+      final registration = await app(
+        request(
+          'POST',
+          '/api/auth/register',
+          body: {
+            'name': 'Category Count User',
+            'email': 'category-count@example.com',
+            'password': 'correct-horse-battery',
+          },
+        ),
+      );
+      token =
+          (jsonDecode(await registration.readAsString()) as Map)['token']
+              as String;
+      final now = DateTime.now().toUtc();
+      repository.addWeeklyChallengeForTest(
+        id: 'category-count-week',
+        startsAt: now.subtract(const Duration(minutes: 1)),
+        endsAt: now.add(const Duration(days: 7)),
+        objectiveType: weeklyChallengeWasteTypeCounts,
+        target: 4,
+        categoryTargets: const {'B3': 2, 'Organik': 2},
+      );
+      await app(
+        request(
+          'POST',
+          '/api/me/weekly-challenges/category-count-week/join',
+          bearerToken: token,
+        ),
+      );
+
+      for (var index = 0; index < 3; index++) {
+        await app(
+          request(
+            'POST',
+            '/api/me/activities',
+            bearerToken: token,
+            body: {'wasteType': 'B3'},
+          ),
+        );
+      }
+      await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': 'Anorganik'},
+        ),
+      );
+      await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': 'Organik'},
+        ),
+      );
+
+      final partialResponse = await app(
+        request('GET', '/api/me/weekly-challenge', bearerToken: token),
+      );
+      final partial =
+          (jsonDecode(await partialResponse.readAsString())
+                  as Map)['participation']
+              as Map;
+      expect(partial['progress'], 3);
+      expect(partial['categoryProgress'], {'B3': 2, 'Organik': 1});
+      expect(partial['pointsAwarded'], 0);
+
+      await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': 'Organik'},
+        ),
+      );
+      final completedResponse = await app(
+        request('GET', '/api/me/weekly-challenge', bearerToken: token),
+      );
+      final completed =
+          (jsonDecode(await completedResponse.readAsString())
+                  as Map)['participation']
+              as Map;
+      expect(completed['progress'], 4);
+      expect(completed['categoryProgress'], {'B3': 2, 'Organik': 2});
+      expect(completed['pointsAwarded'], pointsPerWeeklyChallenge);
+    },
+  );
+
+  test(
     'weekly challenge administration enforces roles and schedules',
     () async {
       final registration = await app(
@@ -1301,6 +1518,49 @@ void main() {
         'target': 2,
         'startDate': startDate,
       };
+
+      final maxScanTarget = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: {
+            ...challengeBody(dateString(monday.add(const Duration(days: 14)))),
+            'target': weeklyChallengeMaxTarget,
+          },
+        ),
+      );
+      expect(maxScanTarget.statusCode, 201);
+
+      final maxCategoryTarget = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: {
+            ...challengeBody(dateString(monday.add(const Duration(days: 21)))),
+            'objectiveType': weeklyChallengeWasteTypeCounts,
+            'target': weeklyChallengeMaxTarget,
+            'categoryTargets': const {'Organik': 50, 'B3': 50},
+          },
+        ),
+      );
+      expect(maxCategoryTarget.statusCode, 201);
+
+      final excessiveCategoryTarget = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: {
+            ...challengeBody(dateString(monday.add(const Duration(days: 28)))),
+            'objectiveType': weeklyChallengeWasteTypeCounts,
+            'target': weeklyChallengeMaxTarget,
+            'categoryTargets': const {'Organik': 51, 'B3': 50},
+          },
+        ),
+      );
+      expect(excessiveCategoryTarget.statusCode, 400);
 
       final invalidWeekday = await app(
         request(
@@ -1412,6 +1672,479 @@ void main() {
       expect(overlapping.statusCode, 409);
     },
   );
+
+  test(
+    'admins can safely manage challenge drafts and published corrections',
+    () async {
+      final registration = await app(
+        request(
+          'POST',
+          '/api/auth/register',
+          body: {
+            'name': 'Challenge Admin',
+            'email': 'challenge-lifecycle@example.com',
+            'password': 'correct-horse-battery',
+          },
+        ),
+      );
+      token =
+          (jsonDecode(await registration.readAsString()) as Map)['token']
+              as String;
+      repository.setUserAsAdminForTest(1);
+
+      final localNow = DateTime.now().toUtc().add(const Duration(hours: 7));
+      final daysUntilMonday = (DateTime.monday - localNow.weekday + 7) % 7;
+      final monday = DateTime.utc(
+        localNow.year,
+        localNow.month,
+        localNow.day,
+      ).add(Duration(days: daysUntilMonday == 0 ? 7 : daysUntilMonday));
+      String dateString(DateTime date) =>
+          '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+      Map<String, Object?> challengeBody({
+        required String title,
+        required String description,
+        required String objectiveType,
+        required int target,
+        required DateTime mondayStart,
+      }) => {
+        'title': title,
+        'description': description,
+        'objectiveType': objectiveType,
+        'target': target,
+        'startDate': dateString(mondayStart),
+      };
+
+      final draftResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: challengeBody(
+            title: 'Draf lama',
+            description: 'Petunjuk lama.',
+            objectiveType: weeklyChallengeScanCount,
+            target: 2,
+            mondayStart: monday,
+          ),
+        ),
+      );
+      expect(draftResponse.statusCode, 201);
+      final draft =
+          (jsonDecode(await draftResponse.readAsString()) as Map)['challenge']
+              as Map;
+      final draftId = draft['id'] as String;
+
+      final unauthorizedCoverResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/$draftId/cover',
+          body: {
+            'imageBase64': base64Encode([0xff, 0xd8, 0x01, 0xff, 0xd9]),
+            'contentType': 'image/jpeg',
+          },
+        ),
+      );
+      expect(unauthorizedCoverResponse.statusCode, 401);
+
+      final unsupportedCoverResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/$draftId/cover',
+          bearerToken: token,
+          body: {
+            'imageBase64': base64Encode([0xff, 0xd8, 0x01, 0xff, 0xd9]),
+            'contentType': 'image/png',
+          },
+        ),
+      );
+      expect(unsupportedCoverResponse.statusCode, 415);
+
+      final invalidJpegResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/$draftId/cover',
+          bearerToken: token,
+          body: {
+            'imageBase64': base64Encode([0x00, 0x01, 0x02]),
+            'contentType': 'image/jpeg',
+          },
+        ),
+      );
+      expect(invalidJpegResponse.statusCode, 415);
+
+      final oversizedCoverResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/$draftId/cover',
+          bearerToken: token,
+          body: {
+            'imageBase64': base64Encode(List<int>.filled(512 * 1024 + 1, 0xff)),
+            'contentType': 'image/jpeg',
+          },
+        ),
+      );
+      expect(oversizedCoverResponse.statusCode, 413);
+
+      final uploadedCoverResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/$draftId/cover',
+          bearerToken: token,
+          body: {
+            'imageBase64': base64Encode([0xff, 0xd8, 0x01, 0xff, 0xd9]),
+            'contentType': 'image/jpeg',
+          },
+        ),
+      );
+      expect(uploadedCoverResponse.statusCode, 200);
+      final uploadedCover =
+          (jsonDecode(await uploadedCoverResponse.readAsString())
+                  as Map)['challenge']
+              as Map;
+      expect(
+        uploadedCover['coverImageDataUrl'],
+        startsWith('data:image/jpeg;base64,'),
+      );
+
+      final adminChallengesResponse = await app(
+        request('GET', '/api/admin/weekly-challenges', bearerToken: token),
+      );
+      final listedChallenges =
+          (jsonDecode(await adminChallengesResponse.readAsString())
+                  as Map)['weeklyChallenges']
+              as List;
+      final listedDraft = listedChallenges.singleWhere(
+        (challenge) => challenge['id'] == draftId,
+      ) as Map;
+      expect(
+        listedDraft['coverImageDataUrl'],
+        startsWith('data:image/jpeg;base64,'),
+      );
+
+      final updatedDraftResponse = await app(
+        request(
+          'PUT',
+          '/api/admin/weekly-challenges/$draftId/draft',
+          bearerToken: token,
+          body: challengeBody(
+            title: 'Draf diperbarui',
+            description: 'Petunjuk yang benar.',
+            objectiveType: weeklyChallengeUniqueWasteTypes,
+            target: 3,
+            mondayStart: monday.add(const Duration(days: 7)),
+          ),
+        ),
+      );
+      expect(updatedDraftResponse.statusCode, 200);
+      final updatedDraft =
+          (jsonDecode(await updatedDraftResponse.readAsString())
+                  as Map)['challenge']
+              as Map;
+      expect(updatedDraft['title'], 'Draf diperbarui');
+      expect(updatedDraft['objectiveType'], weeklyChallengeUniqueWasteTypes);
+      expect(updatedDraft['target'], 3);
+
+      final deleted = await app(
+        request(
+          'DELETE',
+          '/api/admin/weekly-challenges/$draftId',
+          bearerToken: token,
+        ),
+      );
+      expect(deleted.statusCode, 204);
+
+      final publishableDraft = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges',
+          bearerToken: token,
+          body: challengeBody(
+            title: 'Tantangan terbit',
+            description: 'Petunjuk awal.',
+            objectiveType: weeklyChallengeScanCount,
+            target: 2,
+            mondayStart: monday,
+          ),
+        ),
+      );
+      final publishable =
+          (jsonDecode(await publishableDraft.readAsString())
+                  as Map)['challenge']
+              as Map;
+      final published = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/${publishable['id']}/publish',
+          bearerToken: token,
+        ),
+      );
+      expect(published.statusCode, 200);
+
+      final correctedResponse = await app(
+        request(
+          'PATCH',
+          '/api/admin/weekly-challenges/${publishable['id']}/details',
+          bearerToken: token,
+          body: {
+            'title': 'Judul yang benar',
+            'description': 'Petunjuk yang benar.',
+          },
+        ),
+      );
+      expect(correctedResponse.statusCode, 200);
+      final corrected =
+          (jsonDecode(await correctedResponse.readAsString())
+                  as Map)['challenge']
+              as Map;
+      expect(corrected['title'], 'Judul yang benar');
+      expect(corrected['target'], 2);
+
+      final immutableFieldsResponse = await app(
+        request(
+          'PATCH',
+          '/api/admin/weekly-challenges/${publishable['id']}/details',
+          bearerToken: token,
+          body: {
+            'title': 'Judul yang benar',
+            'description': 'Petunjuk yang benar.',
+            'target': 1,
+          },
+        ),
+      );
+      expect(immutableFieldsResponse.statusCode, 400);
+
+      final cancelledResponse = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/${publishable['id']}/cancel',
+          bearerToken: token,
+        ),
+      );
+      expect(cancelledResponse.statusCode, 200);
+      final cancelled =
+          (jsonDecode(await cancelledResponse.readAsString())
+                  as Map)['challenge']
+              as Map;
+      expect(cancelled['status'], 'cancelled');
+      expect(cancelled['cancelledAt'], isA<String>());
+
+      final cancelledCoverUpdate = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/${publishable['id']}/cover',
+          bearerToken: token,
+          body: {
+            'imageBase64': base64Encode([0xff, 0xd8, 0x01, 0xff, 0xd9]),
+            'contentType': 'image/jpeg',
+          },
+        ),
+      );
+      expect(cancelledCoverUpdate.statusCode, 409);
+
+      final cancelledCannotBeDeleted = await app(
+        request(
+          'DELETE',
+          '/api/admin/weekly-challenges/${publishable['id']}',
+          bearerToken: token,
+        ),
+      );
+      expect(cancelledCannotBeDeleted.statusCode, 409);
+
+      final adminList = await app(
+        request('GET', '/api/admin/weekly-challenges', bearerToken: token),
+      );
+      final challenges =
+          (jsonDecode(await adminList.readAsString())
+                  as Map)['weeklyChallenges']
+              as List;
+      expect(
+        challenges.where((item) => item['status'] == 'cancelled'),
+        hasLength(1),
+      );
+
+      final expiredAt = DateTime.now().toUtc();
+      repository.addWeeklyChallengeForTest(
+        id: 'expired-challenge',
+        startsAt: expiredAt.subtract(const Duration(days: 14)),
+        endsAt: expiredAt.subtract(const Duration(days: 7)),
+        objectiveType: weeklyChallengeScanCount,
+        target: 2,
+      );
+      final expiredCorrection = await app(
+        request(
+          'PATCH',
+          '/api/admin/weekly-challenges/expired-challenge/details',
+          bearerToken: token,
+          body: {'title': 'Too late', 'description': 'Too late to edit.'},
+        ),
+      );
+      final expiredCancellation = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/expired-challenge/cancel',
+          bearerToken: token,
+        ),
+      );
+      expect(expiredCorrection.statusCode, 409);
+      expect(expiredCancellation.statusCode, 409);
+    },
+  );
+
+  test(
+    'cancelling a challenge preserves history and freezes new progress',
+    () async {
+      final registration = await app(
+        request(
+          'POST',
+          '/api/auth/register',
+          body: {
+            'name': 'Challenge Participant',
+            'email': 'challenge-cancel@example.com',
+            'password': 'correct-horse-battery',
+          },
+        ),
+      );
+      token =
+          (jsonDecode(await registration.readAsString()) as Map)['token']
+              as String;
+      repository.setUserAsAdminForTest(1);
+      final now = DateTime.now().toUtc();
+      repository.addWeeklyChallengeForTest(
+        id: 'cancel-active',
+        startsAt: now.subtract(const Duration(minutes: 1)),
+        endsAt: now.add(const Duration(days: 7)),
+        objectiveType: weeklyChallengeScanCount,
+        target: 2,
+      );
+
+      final joined = await app(
+        request(
+          'POST',
+          '/api/me/weekly-challenges/cancel-active/join',
+          bearerToken: token,
+        ),
+      );
+      expect(joined.statusCode, 200);
+      await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': 'Organik'},
+        ),
+      );
+      final beforeCancel = await app(
+        request('GET', '/api/me/weekly-challenge', bearerToken: token),
+      );
+      expect(
+        (jsonDecode(await beforeCancel.readAsString())
+            as Map)['participation']['progress'],
+        1,
+      );
+
+      final cancelled = await app(
+        request(
+          'POST',
+          '/api/admin/weekly-challenges/cancel-active/cancel',
+          bearerToken: token,
+        ),
+      );
+      expect(cancelled.statusCode, 200);
+
+      await app(
+        request(
+          'POST',
+          '/api/me/activities',
+          bearerToken: token,
+          body: {'wasteType': 'B3'},
+        ),
+      );
+      final historyResponse = await app(
+        request('GET', '/api/me/weekly-challenges/history', bearerToken: token),
+      );
+      final history =
+          (jsonDecode(await historyResponse.readAsString()) as Map)['history']
+              as List;
+      final entry = history.single as Map;
+      expect(entry['challenge']['status'], 'cancelled');
+      expect(entry['progress'], 1);
+      expect(entry['pointsAwarded'], 0);
+
+      final lateJoin = await app(
+        request(
+          'POST',
+          '/api/me/weekly-challenges/cancel-active/join',
+          bearerToken: token,
+        ),
+      );
+      expect(lateJoin.statusCode, 409);
+    },
+  );
+
+  test('cancellation keeps challenge points already awarded', () async {
+    final registration = await app(
+      request(
+        'POST',
+        '/api/auth/register',
+        body: {
+          'name': 'Completed Participant',
+          'email': 'challenge-complete@example.com',
+          'password': 'correct-horse-battery',
+        },
+      ),
+    );
+    token =
+        (jsonDecode(await registration.readAsString()) as Map)['token']
+            as String;
+    repository.setUserAsAdminForTest(1);
+    final now = DateTime.now().toUtc();
+    repository.addWeeklyChallengeForTest(
+      id: 'cancel-completed',
+      startsAt: now.subtract(const Duration(minutes: 1)),
+      endsAt: now.add(const Duration(days: 7)),
+      objectiveType: weeklyChallengeScanCount,
+      target: 1,
+    );
+    await app(
+      request(
+        'POST',
+        '/api/me/weekly-challenges/cancel-completed/join',
+        bearerToken: token,
+      ),
+    );
+    await app(
+      request(
+        'POST',
+        '/api/me/activities',
+        bearerToken: token,
+        body: {'wasteType': 'Organik'},
+      ),
+    );
+    await app(request('GET', '/api/me/weekly-challenge', bearerToken: token));
+
+    final cancelled = await app(
+      request(
+        'POST',
+        '/api/admin/weekly-challenges/cancel-completed/cancel',
+        bearerToken: token,
+      ),
+    );
+    expect(cancelled.statusCode, 200);
+
+    final historyResponse = await app(
+      request('GET', '/api/me/weekly-challenges/history', bearerToken: token),
+    );
+    final history =
+        (jsonDecode(await historyResponse.readAsString()) as Map)['history']
+            as List;
+    final entry = history.single as Map;
+    expect(entry['challenge']['status'], 'cancelled');
+    expect(entry['pointsAwarded'], pointsPerWeeklyChallenge);
+    expect(entry['completedAt'], isA<String>());
+  });
 
   test('event registrations persist and enforce capacity', () async {
     final startsAt = DateTime.now().toUtc().add(const Duration(days: 2));

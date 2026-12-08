@@ -14,10 +14,12 @@ class InMemoryRepository implements PilaraRepository {
   final Map<String, CommunityEvent> _events = {};
   final Map<String, Set<int>> _eventRegistrations = {};
   final Map<int, Map<String, AgendaItem>> _agendaItems = {};
+  final Map<String, Map<String, Object?>> _wastePoints = {};
   int _nextUserId = 1;
   int _nextActivityId = 1;
   int _nextAgendaItemId = 1;
   int _nextWeeklyChallengeId = 1;
+  int _nextWastePointId = 1;
 
   void setUserAsAdminForTest(int userId) {
     final user = _users[userId];
@@ -72,6 +74,7 @@ class InMemoryRepository implements PilaraRepository {
     required DateTime endsAt,
     required String objectiveType,
     required int target,
+    Map<String, int> categoryTargets = const {},
   }) {
     _weeklyChallenges[id] = WeeklyChallenge(
       id: id,
@@ -79,6 +82,7 @@ class InMemoryRepository implements PilaraRepository {
       description: 'Selesaikan target mingguan.',
       objectiveType: objectiveType,
       target: target,
+      categoryTargets: categoryTargets,
       startsAt: startsAt.toUtc(),
       endsAt: endsAt.toUtc(),
       status: 'published',
@@ -167,27 +171,73 @@ class InMemoryRepository implements PilaraRepository {
   }
 
   @override
-  Future<List<Map<String, Object?>>> listWastePoints() async => [
-    {
-      'id': 'organic',
-      'name': 'Titik Pilah Organik',
-      'address': 'Lokasi pengelolaan sampah organik',
-      'description': 'Menerima sampah organik.',
-      'category': 'Organik',
-      'city': 'Pekanbaru',
-      'latitude': 0.5105,
-      'longitude': 101.4515,
-      'accepts': ['sisa makanan', 'daun', 'ranting', 'kulit buah'],
-      'acceptedWaste': ['Organik'],
-      'openHour': '08.00',
-      'closeHour': '17.00',
-      'closedDays': [7],
-      'phone': null,
-      'rating': 4.7,
-      'openTime': '08.00 - 17.00',
-      'icon': 'eco',
-    },
-  ];
+  Future<List<Map<String, Object?>>> listWastePoints({
+    bool activeOnly = true,
+  }) async {
+    final points =
+        _wastePoints.values
+            .where((point) => !activeOnly || point['active'] == true)
+            .map((point) => Map<String, Object?>.from(point))
+            .toList()
+          ..sort(
+            (a, b) => (a['name']! as String).compareTo(b['name']! as String),
+          );
+    return points;
+  }
+
+  @override
+  Future<Map<String, Object?>> createWastePoint({
+    required Map<String, Object?> data,
+  }) async {
+    final id = 'waste-point-${_nextWastePointId++}';
+    final now = DateTime.now().toUtc();
+    final point = {
+      ...data,
+      'id': id,
+      'rating': 0.0,
+      'active': true,
+      'createdAt': now,
+      'updatedAt': now,
+    };
+    _wastePoints[id] = {
+      ...point,
+      'createdAt': now.toIso8601String(),
+      'updatedAt': now.toIso8601String(),
+    };
+    return Map<String, Object?>.from(point);
+  }
+
+  @override
+  Future<Map<String, Object?>?> updateWastePoint({
+    required String wastePointId,
+    required Map<String, Object?> data,
+  }) async {
+    final current = _wastePoints[wastePointId];
+    if (current == null) return null;
+    final updatedAt = DateTime.now().toUtc();
+    final updated = {...current, ...data, 'updatedAt': updatedAt};
+    _wastePoints[wastePointId] = {
+      ...updated,
+      'updatedAt': updatedAt.toIso8601String(),
+    };
+    return Map<String, Object?>.from(updated);
+  }
+
+  @override
+  Future<Map<String, Object?>?> setWastePointActive({
+    required String wastePointId,
+    required bool active,
+  }) async {
+    final point = _wastePoints[wastePointId];
+    if (point == null) return null;
+    final updatedAt = DateTime.now().toUtc();
+    final updated = {...point, 'active': active, 'updatedAt': updatedAt};
+    _wastePoints[wastePointId] = {
+      ...updated,
+      'updatedAt': updatedAt.toIso8601String(),
+    };
+    return Map<String, Object?>.from(updated);
+  }
 
   @override
   Future<List<Map<String, Object?>>> listArticles() async => [
@@ -398,6 +448,7 @@ class InMemoryRepository implements PilaraRepository {
     required int target,
     required DateTime startsAt,
     required DateTime endsAt,
+    Map<String, int> categoryTargets = const {},
   }) async {
     final challenge = WeeklyChallenge(
       id: 'weekly-${_nextWeeklyChallengeId++}',
@@ -405,6 +456,7 @@ class InMemoryRepository implements PilaraRepository {
       description: description,
       objectiveType: objectiveType,
       target: target,
+      categoryTargets: categoryTargets,
       startsAt: startsAt.toUtc(),
       endsAt: endsAt.toUtc(),
       status: 'draft',
@@ -438,13 +490,148 @@ class InMemoryRepository implements PilaraRepository {
       description: challenge.description,
       objectiveType: challenge.objectiveType,
       target: challenge.target,
+      categoryTargets: challenge.categoryTargets,
       startsAt: challenge.startsAt,
       endsAt: challenge.endsAt,
       status: 'published',
       rewardPoints: challenge.rewardPoints,
+      coverImageDataUrl: challenge.coverImageDataUrl,
     );
     _weeklyChallenges[challengeId] = published;
     return published;
+  }
+
+  @override
+  Future<WeeklyChallenge?> updateDraftWeeklyChallenge({
+    required String challengeId,
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    Map<String, int> categoryTargets = const {},
+  }) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null || challenge.status != 'draft') return null;
+    final updated = WeeklyChallenge(
+      id: challengeId,
+      title: title,
+      description: description,
+      objectiveType: objectiveType,
+      target: target,
+      categoryTargets: categoryTargets,
+      startsAt: startsAt.toUtc(),
+      endsAt: endsAt.toUtc(),
+      status: 'draft',
+      rewardPoints: challenge.rewardPoints,
+      coverImageDataUrl: challenge.coverImageDataUrl,
+    );
+    _weeklyChallenges[challengeId] = updated;
+    return updated;
+  }
+
+  @override
+  Future<bool> deleteDraftWeeklyChallenge({required String challengeId}) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null || challenge.status != 'draft') return false;
+    _weeklyChallenges.remove(challengeId);
+    return true;
+  }
+
+  @override
+  Future<WeeklyChallenge?> updatePublishedWeeklyChallengeText({
+    required String challengeId,
+    required String title,
+    required String description,
+    required DateTime now,
+  }) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null ||
+        challenge.status != 'published' ||
+        !challenge.endsAt.isAfter(now)) {
+      return null;
+    }
+    final updated = WeeklyChallenge(
+      id: challenge.id,
+      title: title,
+      description: description,
+      objectiveType: challenge.objectiveType,
+      target: challenge.target,
+      categoryTargets: challenge.categoryTargets,
+      startsAt: challenge.startsAt,
+      endsAt: challenge.endsAt,
+      status: challenge.status,
+      rewardPoints: challenge.rewardPoints,
+      coverImageDataUrl: challenge.coverImageDataUrl,
+    );
+    _weeklyChallenges[challengeId] = updated;
+    return updated;
+  }
+
+  @override
+  Future<WeeklyChallenge?> updateWeeklyChallengeCover({
+    required String challengeId,
+    required List<int> imageBytes,
+    required DateTime now,
+  }) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null ||
+        (challenge.status != 'draft' &&
+            (challenge.status != 'published' ||
+                !challenge.endsAt.isAfter(now)))) {
+      return null;
+    }
+    final updated = WeeklyChallenge(
+      id: challenge.id,
+      title: challenge.title,
+      description: challenge.description,
+      objectiveType: challenge.objectiveType,
+      target: challenge.target,
+      categoryTargets: challenge.categoryTargets,
+      startsAt: challenge.startsAt,
+      endsAt: challenge.endsAt,
+      status: challenge.status,
+      rewardPoints: challenge.rewardPoints,
+      cancelledAt: challenge.cancelledAt,
+      coverImageDataUrl: 'data:image/jpeg;base64,${base64Encode(imageBytes)}',
+    );
+    _weeklyChallenges[challengeId] = updated;
+    return updated;
+  }
+
+  @override
+  Future<String?> weeklyChallengeCoverDataUrl({
+    required String challengeId,
+  }) async => _weeklyChallenges[challengeId]?.coverImageDataUrl;
+
+  @override
+  Future<WeeklyChallenge?> cancelWeeklyChallenge({
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null ||
+        challenge.status != 'published' ||
+        !challenge.endsAt.isAfter(now)) {
+      return null;
+    }
+    final cancelled = WeeklyChallenge(
+      id: challenge.id,
+      title: challenge.title,
+      description: challenge.description,
+      objectiveType: challenge.objectiveType,
+      target: challenge.target,
+      categoryTargets: challenge.categoryTargets,
+      startsAt: challenge.startsAt,
+      endsAt: challenge.endsAt,
+      status: 'cancelled',
+      rewardPoints: challenge.rewardPoints,
+      cancelledAt: now.toUtc(),
+      coverImageDataUrl: challenge.coverImageDataUrl,
+    );
+    _weeklyChallenges[challengeId] = cancelled;
+    return cancelled;
   }
 
   @override
@@ -482,33 +669,47 @@ class InMemoryRepository implements PilaraRepository {
     final key = '$userId:$challengeId';
     final existing = _weeklyChallengeParticipations[key];
     if (existing == null) return null;
-    if (existing.isCompleted) return existing;
+    final challenge = _weeklyChallenges[challengeId];
+    if (challenge == null) return null;
+    if (existing.isCompleted || challenge.status == 'cancelled') {
+      final frozen = WeeklyChallengeProgress(
+        challenge: challenge,
+        joinedAt: existing.joinedAt,
+        progress: existing.progress,
+        categoryProgress: existing.categoryProgress,
+        pointsAwarded: existing.pointsAwarded,
+        completedAt: existing.completedAt,
+      );
+      _weeklyChallengeParticipations[key] = frozen;
+      return frozen;
+    }
     final activities = await listActivities(
       userId: userId,
       from: existing.joinedAt,
-      until: existing.challenge.endsAt,
+      until: challenge.endsAt,
     );
     final result = calculateWeeklyChallengeProgress(
-      challenge: existing.challenge,
+      challenge: challenge,
       joinedAt: existing.joinedAt,
       activities: activities,
     );
     if (result.completedAt != null) {
       final completed = WeeklyChallengeProgress(
-        challenge: existing.challenge,
+        challenge: challenge,
         joinedAt: existing.joinedAt,
         progress: result.progress,
+        categoryProgress: result.categoryProgress,
         completedAt: result.completedAt,
-        pointsAwarded: existing.challenge.rewardPoints,
+        pointsAwarded: challenge.rewardPoints,
       );
       _weeklyChallengeParticipations[key] = completed;
       _activities.add({
         'id': _nextActivityId++,
-        'title': 'Tantangan selesai: ${existing.challenge.title}',
+        'title': 'Tantangan selesai: ${challenge.title}',
         'subtitle': 'Tantangan mingguan diselesaikan',
         'category': 'Tantangan',
         'wasteType': 'Tantangan mingguan',
-        'points': existing.challenge.rewardPoints,
+        'points': challenge.rewardPoints,
         'confidence': null,
         'occurredAt': result.completedAt!.toIso8601String(),
         'userId': userId,
@@ -516,9 +717,10 @@ class InMemoryRepository implements PilaraRepository {
       return completed;
     }
     final updated = WeeklyChallengeProgress(
-      challenge: existing.challenge,
+      challenge: challenge,
       joinedAt: existing.joinedAt,
       progress: result.progress,
+      categoryProgress: result.categoryProgress,
       pointsAwarded: 0,
     );
     _weeklyChallengeParticipations[key] = updated;

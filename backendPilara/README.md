@@ -5,8 +5,10 @@ REST API berbasis Dart dan Shelf dengan Cloud Firestore sebagai penyimpanan.
 ## Menjalankan server
 
 Aktifkan Cloud Firestore pada project Firebase serta siapkan kredensial Firebase
-Admin. Foto avatar disimpan sebagai JPEG kecil di dokumen pengguna Firestore;
-ukuran file dibatasi 512 KB agar tetap di bawah batas ukuran dokumen Firestore.
+Admin. Foto avatar disimpan di dokumen pengguna; sampul tantangan disimpan pada
+subdokumen `weekly_challenges/{challengeId}/covers/current`, terpisah dari
+dokumen tantangan. Tiap gambar dibatasi 512 KB agar dokumennya tetap di bawah
+batas Firestore sebesar 1 MiB.
 Untuk development lokal, unduh service account JSON dari Firebase
 Console, simpan di luar repository, lalu atur Application Default Credentials
 melalui environment variable. Jangan commit file kredensial atau JWT secret.
@@ -37,7 +39,7 @@ $env:FIREBASE_PROJECT_ID = "ID_PROJECT_FIREBASE"
 $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\path\di-luar-repository\service-account.json"
 $secretBytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Fill($secretBytes)
-$env:JWT_SECRET = [Convert]::ToBase64String($secretBytes)
+$env:JWT_SECRET = '<replace-with-a-random-secret-of-at-least-32-characters>'
 dart pub get
 dart run bin/server.dart
 ```
@@ -87,9 +89,14 @@ Semua respons menggunakan JSON.
 | `GET` | `/api/me/weekly-challenge` | Bearer | Tantangan aktif atau terjadwal berikutnya dan progres partisipasi |
 | `POST` | `/api/me/weekly-challenges/{challengeId}/join` | Bearer | Ikuti tantangan yang sedang berlangsung |
 | `GET` | `/api/me/weekly-challenges/history` | Bearer | Riwayat dan hasil akhir tantangan yang diikuti |
-| `GET` | `/api/admin/weekly-challenges` | Bearer admin | Daftar draf, terbit, dan kedaluwarsa |
+| `GET` | `/api/admin/weekly-challenges` | Bearer admin | Daftar draf, terbit, kedaluwarsa, dan dibatalkan |
 | `POST` | `/api/admin/weekly-challenges` | Bearer admin | Buat draf tantangan |
+| `PUT` | `/api/admin/weekly-challenges/{challengeId}/draft` | Bearer admin | Ubah seluruh konfigurasi draf |
+| `DELETE` | `/api/admin/weekly-challenges/{challengeId}` | Bearer admin | Hapus draf saja |
 | `POST` | `/api/admin/weekly-challenges/{challengeId}/publish` | Bearer admin | Terbitkan tantangan jika jadwalnya belum dipakai |
+| `PATCH` | `/api/admin/weekly-challenges/{challengeId}/details` | Bearer admin | Koreksi judul dan petunjuk tantangan terbit |
+| `POST` | `/api/admin/weekly-challenges/{challengeId}/cancel` | Bearer admin | Batalkan tantangan terbit tanpa menghapus riwayat |
+| `POST` | `/api/admin/weekly-challenges/{challengeId}/cover` | Bearer admin | Simpan atau ganti sampul JPEG tantangan di Firestore (maks. 512 KB) |
 | `GET` | `/api/me/events` | Bearer | Daftar acara terpublikasi yang belum dimulai dan status pendaftaran akun |
 | `POST` | `/api/me/events/{eventId}/registration` | Bearer | Daftar ke acara jika kapasitas masih tersedia |
 | `DELETE` | `/api/me/events/{eventId}/registration` | Bearer | Batalkan pendaftaran acara |
@@ -177,7 +184,18 @@ agar hanya aktivitas setelah waktu bergabung yang dihitung. Objektif yang
 tersedia adalah jumlah scan berhasil (`scan_count`) atau kategori sampah unik
 (`unique_waste_types`). Penyelesaian memberi 25 poin satu kali dan dicatat pada
 riwayat aktivitas. Catatan aktivitas adalah bukti penggunaan aplikasi, bukan
-verifikasi independen terhadap kegiatan fisik.
+verifikasi independen terhadap kegiatan fisik. Draf dapat diubah atau dihapus.
+Setelah diterbitkan, hanya judul dan petunjuk yang dapat dikoreksi; target,
+objektif, dan jadwal tetap. Tantangan terbit yang belum berakhir dapat
+dibatalkan: pendaftaran dan progres berikutnya berhenti, sementara dokumen,
+riwayat partisipasi, dan poin yang sudah diberikan tetap disimpan. Tantangan
+terbit, kedaluwarsa, atau dibatalkan tidak dapat dihapus melalui API.
+Sampul JPEG maksimal 512 KB dapat dipilih dari galeri saat membuat atau mengedit
+draf, atau ditambahkan/diganti pada tantangan terbit yang belum berakhir.
+Backend menyimpan gambar sebagai data URL pada subdokumen
+`weekly_challenges/{challengeId}/covers/current` di Firestore, terpisah dari
+dokumen utama tantangan; sampul ditampilkan pada beranda dan halaman tantangan.
+Data gambar menambah pemakaian kuota penyimpanan dan transfer Firestore.
 
 Akses admin ditentukan server-side dari `users/{id}.role == "admin"`. Untuk
 menjadikan akun operator, ubah field `role` pada dokumen akun yang tepat melalui
@@ -223,6 +241,10 @@ aplikasi Flutter.
   null/tidak ada untuk tanpa batas) opsional.
 - `weekly_challenges/{challengeId}` menyimpan tantangan yang dikelola operator:
   judul, petunjuk, objektif, target, `startsAt`, `endsAt`, status, serta hadiah.
+  Tantangan yang dibatalkan berstatus `cancelled` dan mencatat `cancelledAt`;
+  dokumennya dipertahankan agar riwayat peserta tetap dapat dibaca.
+- `weekly_challenges/{challengeId}/covers/current` menyimpan sampul JPEG
+  opsional sebagai data URL di dokumen terpisah; ukuran file maksimal 512 KB.
 - `_locks/weekly_challenge_publish` menserialisasi publikasi agar dua operator
   tidak menerbitkan jadwal yang bertumpang tindih secara bersamaan.
 - `articles/{id}` dan `waste_points/{id}` menyimpan katalog.

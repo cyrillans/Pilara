@@ -48,6 +48,22 @@ void main() {
     expect(reenabled.notificationsEnabled, isTrue);
   });
 
+  test('dismissed agenda reminders persist across preference instances',
+      () async {
+    final store = _MemoryPreferenceStore();
+    final preferences = AppPreferences(store: store);
+
+    await preferences.dismissAgendaReminder('agenda-item-1');
+    final restored = AppPreferences(store: store);
+
+    expect(
+      await restored.dismissedAgendaReminderIds(),
+      contains('agenda-item-1'),
+    );
+    await restored.dismissAgendaReminder('agenda-item-1');
+    expect((await restored.dismissedAgendaReminderIds()).length, 1);
+  });
+
   test('app lock preference defaults to disabled and persists', () async {
     final store = _MemoryPreferenceStore();
     final preferences = AppPreferences(store: store);

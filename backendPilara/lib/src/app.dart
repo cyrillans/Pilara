@@ -25,6 +25,9 @@ const _tutorialStepCounts = {
   't10': 4,
 };
 final _agendaItemIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+final _wastePointIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
+final _wastePointTimePattern = RegExp(r'^(?:[01]\d|2[0-3])\.[0-5]\d$');
+const _wastePointCategories = {'Organik', 'Anorganik', 'B3', 'Residu'};
 final _zonedDateTimePattern = RegExp(
   r'(?:Z|[+-]\d{2}:\d{2})$',
   caseSensitive: false,
@@ -32,6 +35,9 @@ final _zonedDateTimePattern = RegExp(
 const _jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
 const _maxAvatarBytes = 512 * 1024;
 const _maxAvatarRequestBytes = ((_maxAvatarBytes + 2) ~/ 3) * 4 + 1024;
+const _maxWeeklyChallengeCoverBytes = 512 * 1024;
+const _maxWeeklyChallengeCoverRequestBytes =
+    ((_maxWeeklyChallengeCoverBytes + 2) ~/ 3) * 4 + 1024;
 const _maxReminderMinutesBefore = 7 * 24 * 60;
 
 Handler createApp({
@@ -73,6 +79,24 @@ Handler createApp({
     )
     ..get('/api/articles', (request) => _articles(request, repository))
     ..get('/api/waste-points', (request) => _wastePoints(request, repository))
+    ..get(
+      '/api/admin/waste-points',
+      (request) => _adminWastePoints(request, repository, tokenSecret),
+    )
+    ..post(
+      '/api/admin/waste-points',
+      (request) => _createWastePoint(request, repository, tokenSecret),
+    )
+    ..put(
+      '/api/admin/waste-points/<wastePointId>',
+      (request, wastePointId) =>
+          _updateWastePoint(request, repository, tokenSecret, wastePointId),
+    )
+    ..patch(
+      '/api/admin/waste-points/<wastePointId>/active',
+      (request, wastePointId) =>
+          _setWastePointActive(request, repository, tokenSecret, wastePointId),
+    )
     ..get(
       '/api/me/activities',
       (request) => _activities(request, repository, tokenSecret),
@@ -120,6 +144,42 @@ Handler createApp({
       '/api/admin/weekly-challenges',
       (request) => _createWeeklyChallenge(request, repository, tokenSecret),
     )
+    ..put(
+      '/api/admin/weekly-challenges/<challengeId>/draft',
+      (request, challengeId) => _updateDraftWeeklyChallenge(
+        request,
+        repository,
+        tokenSecret,
+        challengeId,
+      ),
+    )
+    ..patch(
+      '/api/admin/weekly-challenges/<challengeId>/details',
+      (request, challengeId) => _updatePublishedWeeklyChallengeText(
+        request,
+        repository,
+        tokenSecret,
+        challengeId,
+      ),
+    )
+    ..post(
+      '/api/admin/weekly-challenges/<challengeId>/cover',
+      (request, challengeId) => _uploadWeeklyChallengeCover(
+        request,
+        repository,
+        tokenSecret,
+        challengeId,
+      ),
+    )
+    ..delete(
+      '/api/admin/weekly-challenges/<challengeId>',
+      (request, challengeId) => _deleteDraftWeeklyChallenge(
+        request,
+        repository,
+        tokenSecret,
+        challengeId,
+      ),
+    )
     ..post(
       '/api/admin/weekly-challenges/<challengeId>/publish',
       (request, challengeId) => _publishWeeklyChallenge(
@@ -128,6 +188,11 @@ Handler createApp({
         tokenSecret,
         challengeId,
       ),
+    )
+    ..post(
+      '/api/admin/weekly-challenges/<challengeId>/cancel',
+      (request, challengeId) =>
+          _cancelWeeklyChallenge(request, repository, tokenSecret, challengeId),
     )
     ..get(
       '/api/me/events',
@@ -413,8 +478,221 @@ Future<Response> _wastePoints(
   PilaraRepository repository,
 ) async {
   return _jsonResponse(200, {
-    'wastePoints': await repository.listWastePoints(),
+    'wastePoints': await repository.listWastePoints(activeOnly: true),
   });
+}
+
+Future<Response> _adminWastePoints(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  return _jsonResponse(200, {
+    'wastePoints': await repository.listWastePoints(activeOnly: false),
+  });
+}
+
+Future<Response> _createWastePoint(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  final result = _validatedWastePointPayload(body);
+  if (result.data == null) {
+    return _error(400, 'invalid_waste_point', result.error!);
+  }
+  final point = await repository.createWastePoint(data: result.data!);
+  return _jsonResponse(201, {'wastePoint': _wastePointResponse(point)});
+}
+
+Future<Response> _updateWastePoint(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String wastePointId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_wastePointIdPattern.hasMatch(wastePointId)) {
+    return _error(400, 'invalid_waste_point_id', 'ID titik pilah tidak valid.');
+  }
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  final result = _validatedWastePointPayload(body);
+  if (result.data == null) {
+    return _error(400, 'invalid_waste_point', result.error!);
+  }
+  final point = await repository.updateWastePoint(
+    wastePointId: wastePointId,
+    data: result.data!,
+  );
+  if (point == null) {
+    return _error(404, 'waste_point_not_found', 'Titik pilah tidak ditemukan.');
+  }
+  return _jsonResponse(200, {'wastePoint': _wastePointResponse(point)});
+}
+
+Future<Response> _setWastePointActive(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String wastePointId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_wastePointIdPattern.hasMatch(wastePointId)) {
+    return _error(400, 'invalid_waste_point_id', 'ID titik pilah tidak valid.');
+  }
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  if (body.keys.any((key) => key != 'active') || body['active'] is! bool) {
+    return _error(
+      400,
+      'invalid_waste_point_status',
+      'Status titik pilah harus berupa nilai aktif atau nonaktif.',
+    );
+  }
+  final point = await repository.setWastePointActive(
+    wastePointId: wastePointId,
+    active: body['active']! as bool,
+  );
+  if (point == null) {
+    return _error(404, 'waste_point_not_found', 'Titik pilah tidak ditemukan.');
+  }
+  return _jsonResponse(200, {'wastePoint': _wastePointResponse(point)});
+}
+
+Map<String, Object?> _wastePointResponse(Map<String, Object?> point) => {
+  for (final entry in point.entries)
+    entry.key: entry.value is DateTime
+        ? (entry.value! as DateTime).toUtc().toIso8601String()
+        : entry.value,
+};
+
+({Map<String, Object?>? data, String? error}) _validatedWastePointPayload(
+  Map<String, dynamic> body,
+) {
+  const allowedFields = {
+    'name',
+    'description',
+    'category',
+    'address',
+    'city',
+    'latitude',
+    'longitude',
+    'accepts',
+    'openHour',
+    'closeHour',
+    'closedDays',
+    'phone',
+  };
+  if (body.keys.any((key) => !allowedFields.contains(key))) {
+    return (data: null, error: 'Request memuat kolom yang tidak didukung.');
+  }
+  String? textField(String name, int maxLength) {
+    final value = body[name];
+    if (value is! String ||
+        value.trim().isEmpty ||
+        value.trim().length > maxLength) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  final name = textField('name', 100);
+  final description = textField('description', 500);
+  final address = textField('address', 200);
+  final city = textField('city', 100);
+  final category = body['category'];
+  final latitude = body['latitude'];
+  final longitude = body['longitude'];
+  final openHour = body['openHour'];
+  final closeHour = body['closeHour'];
+  final rawAccepts = body['accepts'];
+  final rawClosedDays = body['closedDays'];
+  final rawPhone = body['phone'];
+  if (name == null ||
+      description == null ||
+      address == null ||
+      city == null ||
+      category is! String ||
+      !_wastePointCategories.contains(category) ||
+      latitude is! num ||
+      !latitude.isFinite ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude is! num ||
+      !longitude.isFinite ||
+      longitude < -180 ||
+      longitude > 180 ||
+      openHour is! String ||
+      !_wastePointTimePattern.hasMatch(openHour) ||
+      closeHour is! String ||
+      !_wastePointTimePattern.hasMatch(closeHour) ||
+      rawAccepts is! List ||
+      rawAccepts.length > 20 ||
+      rawAccepts.any(
+        (value) =>
+            value is! String || value.trim().isEmpty || value.length > 80,
+      ) ||
+      rawClosedDays is! List ||
+      rawClosedDays.any((value) => value is! int || value < 1 || value > 7) ||
+      rawPhone != null && (rawPhone is! String || rawPhone.length > 32)) {
+    return (
+      data: null,
+      error:
+          'Periksa nama, alamat, kategori, koordinat, jam, dan jenis sampah.',
+    );
+  }
+  final closedDays = rawClosedDays.cast<int>().toSet().toList()..sort();
+  final accepts = rawAccepts
+      .cast<String>()
+      .map((value) => value.trim())
+      .toSet()
+      .toList();
+  final phone = rawPhone is String && rawPhone.trim().isNotEmpty
+      ? rawPhone.trim()
+      : null;
+  return (
+    data: {
+      'name': name,
+      'description': description,
+      'category': category,
+      'address': address,
+      'city': city,
+      'latitude': latitude.toDouble(),
+      'longitude': longitude.toDouble(),
+      'accepts': accepts,
+      'acceptedWaste': [category],
+      'openHour': openHour,
+      'closeHour': closeHour,
+      'closedDays': closedDays,
+      'phone': phone,
+    },
+    error: null,
+  );
 }
 
 Future<Response> _activities(
@@ -660,6 +938,7 @@ Future<Response> _weeklyChallenge(
         : {
             'joinedAt': progress.joinedAt.toUtc().toIso8601String(),
             'progress': progress.progress,
+            'categoryProgress': progress.categoryProgress,
             'completedAt': progress.completedAt?.toUtc().toIso8601String(),
             'pointsAwarded': progress.pointsAwarded,
           },
@@ -727,15 +1006,25 @@ Future<Response> _adminWeeklyChallenges(
   if (accessError != null) return accessError;
   final now = DateTime.now().toUtc();
   final challenges = await repository.listWeeklyChallenges();
-  return _jsonResponse(200, {
-    'weeklyChallenges': challenges.map((challenge) {
+  final challengeJson = await Future.wait(
+    challenges.map((challenge) async {
       final status =
           challenge.status == 'published' && !challenge.endsAt.isAfter(now)
           ? 'expired'
           : challenge.status;
-      return {...challenge.toJson(), 'status': status};
-    }).toList(),
-  });
+      final includeCover = status == 'draft' || status == 'published';
+      return {
+        ...challenge.toJson(includeCoverImageDataUrl: false),
+        'coverImageDataUrl': includeCover
+            ? await repository.weeklyChallengeCoverDataUrl(
+                challengeId: challenge.id,
+              )
+            : null,
+        'status': status,
+      };
+    }),
+  );
+  return _jsonResponse(200, {'weeklyChallenges': challengeJson});
 }
 
 Future<Response> _createWeeklyChallenge(
@@ -756,6 +1045,9 @@ Future<Response> _createWeeklyChallenge(
   final description = body['description'];
   final objectiveType = body['objectiveType'];
   final target = body['target'];
+  final categoryTargets = objectiveType == weeklyChallengeWasteTypeCounts
+      ? _weeklyChallengeCategoryTargets(body['categoryTargets'])
+      : const <String, int>{};
   final startsAt = _weeklyChallengeStart(body['startDate']);
   if (title is! String || title.trim().isEmpty || title.trim().length > 100) {
     return _error(
@@ -781,12 +1073,24 @@ Future<Response> _createWeeklyChallenge(
       'Jenis target tantangan tidak didukung.',
     );
   }
-  final maxTarget = objectiveType == weeklyChallengeUniqueWasteTypes ? 4 : 100;
+  final maxTarget = objectiveType == weeklyChallengeUniqueWasteTypes
+      ? 4
+      : weeklyChallengeMaxTarget;
   if (target is! int || target < 1 || target > maxTarget) {
     return _error(
       400,
       'invalid_challenge_target',
       'Target harus berupa angka antara 1 dan $maxTarget.',
+    );
+  }
+  if (objectiveType == weeklyChallengeWasteTypeCounts &&
+      (categoryTargets == null ||
+          categoryTargets.values.fold(0, (sum, count) => sum + count) !=
+              target)) {
+    return _error(
+      400,
+      'invalid_challenge_category_targets',
+      'Pilih target kategori yang valid dengan jumlah keseluruhan maksimal 100.',
     );
   }
   if (startsAt == null) {
@@ -802,6 +1106,7 @@ Future<Response> _createWeeklyChallenge(
     description: description.trim(),
     objectiveType: objectiveType,
     target: target,
+    categoryTargets: categoryTargets ?? const {},
     startsAt: startsAt,
     endsAt: startsAt.add(const Duration(days: 7)),
   );
@@ -844,6 +1149,327 @@ Future<Response> _publishWeeklyChallenge(
   );
 }
 
+Future<Response> _updateDraftWeeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+
+  final title = body['title'];
+  final description = body['description'];
+  final objectiveType = body['objectiveType'];
+  final target = body['target'];
+  final categoryTargets = objectiveType == weeklyChallengeWasteTypeCounts
+      ? _weeklyChallengeCategoryTargets(body['categoryTargets'])
+      : const <String, int>{};
+  final startsAt = _weeklyChallengeStart(body['startDate']);
+  if (title is! String || title.trim().isEmpty || title.trim().length > 100) {
+    return _error(
+      400,
+      'invalid_challenge_title',
+      'Judul tantangan harus berisi 1 sampai 100 karakter.',
+    );
+  }
+  if (description is! String ||
+      description.trim().isEmpty ||
+      description.trim().length > 500) {
+    return _error(
+      400,
+      'invalid_challenge_description',
+      'Petunjuk tantangan harus berisi 1 sampai 500 karakter.',
+    );
+  }
+  if (objectiveType is! String ||
+      !weeklyChallengeObjectiveTypes.contains(objectiveType)) {
+    return _error(
+      400,
+      'invalid_challenge_objective',
+      'Jenis target tantangan tidak didukung.',
+    );
+  }
+  final maxTarget = objectiveType == weeklyChallengeUniqueWasteTypes
+      ? 4
+      : weeklyChallengeMaxTarget;
+  if (target is! int || target < 1 || target > maxTarget) {
+    return _error(
+      400,
+      'invalid_challenge_target',
+      'Target harus berupa angka antara 1 dan $maxTarget.',
+    );
+  }
+  if (objectiveType == weeklyChallengeWasteTypeCounts &&
+      (categoryTargets == null ||
+          categoryTargets.values.fold(0, (sum, count) => sum + count) !=
+              target)) {
+    return _error(
+      400,
+      'invalid_challenge_category_targets',
+      'Pilih target kategori yang valid dengan jumlah keseluruhan maksimal 100.',
+    );
+  }
+  if (startsAt == null) {
+    return _error(
+      400,
+      'invalid_challenge_start',
+      'Tanggal mulai harus hari Senin dengan format YYYY-MM-DD WIB.',
+    );
+  }
+
+  final challenge = await repository.updateDraftWeeklyChallenge(
+    challengeId: challengeId,
+    title: title.trim(),
+    description: description.trim(),
+    objectiveType: objectiveType,
+    target: target,
+    categoryTargets: categoryTargets ?? const {},
+    startsAt: startsAt,
+    endsAt: startsAt.add(const Duration(days: 7)),
+  );
+  if (challenge != null) {
+    return _jsonResponse(200, {'challenge': challenge.toJson()});
+  }
+  return _weeklyChallengeStateError(
+    repository,
+    challengeId,
+    conflictCode: 'draft_only',
+    conflictMessage: 'Hanya tantangan draf yang dapat diubah sepenuhnya.',
+  );
+}
+
+Future<Response> _updatePublishedWeeklyChallengeText(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+  final body = await _readJson(request);
+  if (body == null) return _badRequest();
+  if (body.keys.any((key) => !{'title', 'description'}.contains(key))) {
+    return _error(
+      400,
+      'published_challenge_fields_immutable',
+      'Tantangan terbit hanya boleh mengubah judul dan petunjuk.',
+    );
+  }
+
+  final title = body['title'];
+  final description = body['description'];
+  if (title is! String || title.trim().isEmpty || title.trim().length > 100) {
+    return _error(
+      400,
+      'invalid_challenge_title',
+      'Judul tantangan harus berisi 1 sampai 100 karakter.',
+    );
+  }
+  if (description is! String ||
+      description.trim().isEmpty ||
+      description.trim().length > 500) {
+    return _error(
+      400,
+      'invalid_challenge_description',
+      'Petunjuk tantangan harus berisi 1 sampai 500 karakter.',
+    );
+  }
+
+  final challenge = await repository.updatePublishedWeeklyChallengeText(
+    challengeId: challengeId,
+    title: title.trim(),
+    description: description.trim(),
+    now: DateTime.now().toUtc(),
+  );
+  if (challenge != null) {
+    return _jsonResponse(200, {'challenge': challenge.toJson()});
+  }
+  return _weeklyChallengeStateError(
+    repository,
+    challengeId,
+    conflictCode: 'published_challenge_not_editable',
+    conflictMessage:
+        'Hanya tantangan terbit yang belum berakhir yang dapat dikoreksi.',
+  );
+}
+
+Future<Response> _uploadWeeklyChallengeCover(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+
+  Map<String, dynamic>? body;
+  try {
+    body = await _readJson(
+      request,
+      maxBytes: _maxWeeklyChallengeCoverRequestBytes,
+    );
+  } on _RequestTooLarge {
+    return _error(
+      413,
+      'weekly_challenge_cover_too_large',
+      'Ukuran sampul tantangan maksimal 512 KB.',
+    );
+  }
+  if (body == null) return _badRequest();
+
+  final imageBase64 = body['imageBase64'];
+  final contentType = body['contentType'];
+  if (imageBase64 is! String || contentType is! String) {
+    return _badRequest();
+  }
+  if (contentType != 'image/jpeg') {
+    return _error(
+      415,
+      'unsupported_weekly_challenge_cover_type',
+      'Sampul tantangan harus berformat JPEG.',
+    );
+  }
+  if (imageBase64.length > ((_maxWeeklyChallengeCoverBytes + 2) ~/ 3) * 4) {
+    return _error(
+      413,
+      'weekly_challenge_cover_too_large',
+      'Ukuran sampul tantangan maksimal 512 KB.',
+    );
+  }
+
+  late final Uint8List imageBytes;
+  try {
+    imageBytes = base64Decode(imageBase64);
+  } on FormatException {
+    return _badRequest();
+  }
+  if (imageBytes.length > _maxWeeklyChallengeCoverBytes) {
+    return _error(
+      413,
+      'weekly_challenge_cover_too_large',
+      'Ukuran sampul tantangan maksimal 512 KB.',
+    );
+  }
+  if (!_isJpeg(imageBytes)) {
+    return _error(
+      415,
+      'unsupported_weekly_challenge_cover_type',
+      'File yang dipilih bukan gambar JPEG yang valid.',
+    );
+  }
+
+  final challenge = await repository.updateWeeklyChallengeCover(
+    challengeId: challengeId,
+    imageBytes: imageBytes,
+    now: DateTime.now().toUtc(),
+  );
+  if (challenge != null) {
+    return _jsonResponse(200, {'challenge': challenge.toJson()});
+  }
+  return _weeklyChallengeStateError(
+    repository,
+    challengeId,
+    conflictCode: 'challenge_cover_not_editable',
+    conflictMessage: 'Sampul hanya dapat diperbarui pada draf atau tantangan terbit yang belum berakhir.',
+  );
+}
+
+Future<Response> _deleteDraftWeeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+  if (await repository.deleteDraftWeeklyChallenge(challengeId: challengeId)) {
+    return Response(204);
+  }
+  return _weeklyChallengeStateError(
+    repository,
+    challengeId,
+    conflictCode: 'draft_only',
+    conflictMessage: 'Hanya tantangan draf yang dapat dihapus.',
+  );
+}
+
+Future<Response> _cancelWeeklyChallenge(
+  Request request,
+  PilaraRepository repository,
+  String tokenSecret,
+  String challengeId,
+) async {
+  final accessError = await _adminAuthorizationError(
+    request,
+    repository,
+    tokenSecret,
+  );
+  if (accessError != null) return accessError;
+  if (!_eventIdPattern.hasMatch(challengeId)) {
+    return _error(400, 'invalid_challenge_id', 'ID tantangan tidak valid.');
+  }
+  final challenge = await repository.cancelWeeklyChallenge(
+    challengeId: challengeId,
+    now: DateTime.now().toUtc(),
+  );
+  if (challenge != null) {
+    return _jsonResponse(200, {'challenge': challenge.toJson()});
+  }
+  return _weeklyChallengeStateError(
+    repository,
+    challengeId,
+    conflictCode: 'challenge_not_cancelable',
+    conflictMessage:
+        'Hanya tantangan terbit yang belum berakhir yang dapat dibatalkan.',
+  );
+}
+
+Future<Response> _weeklyChallengeStateError(
+  PilaraRepository repository,
+  String challengeId, {
+  required String conflictCode,
+  required String conflictMessage,
+}) async {
+  final exists = (await repository.listWeeklyChallenges()).any(
+    (challenge) => challenge.id == challengeId,
+  );
+  if (!exists) {
+    return _error(404, 'challenge_not_found', 'Tantangan tidak ditemukan.');
+  }
+  return _error(409, conflictCode, conflictMessage);
+}
+
 Future<Response?> _adminAuthorizationError(
   Request request,
   PilaraRepository repository,
@@ -857,6 +1483,25 @@ Future<Response?> _adminAuthorizationError(
     return _error(403, 'admin_required', 'Akses khusus admin diperlukan.');
   }
   return null;
+}
+
+Map<String, int>? _weeklyChallengeCategoryTargets(Object? value) {
+  if (value is! Map || value.isEmpty) return null;
+
+  final targets = <String, int>{};
+  for (final entry in value.entries) {
+    final wasteType = entry.key;
+    final target = entry.value;
+    if (wasteType is! String ||
+        !weeklyChallengeWasteTypes.contains(wasteType) ||
+        target is! int ||
+        target < 1) {
+      return null;
+    }
+    targets[wasteType] = target;
+  }
+  final total = targets.values.fold(0, (sum, target) => sum + target);
+  return total <= weeklyChallengeMaxTarget ? targets : null;
 }
 
 DateTime? _weeklyChallengeStart(Object? value) {

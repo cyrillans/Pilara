@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -28,6 +30,8 @@ class AppPreferences extends ChangeNotifier {
   static const _themeKey = 'pilara_theme_mode';
   static const _languageKey = 'pilara_language';
   static const _notificationsKey = 'pilara_notifications_enabled';
+  static const _dismissedAgendaRemindersKey =
+      'pilara_dismissed_agenda_reminders';
   static const _appLockKey = 'pilara_app_lock_enabled';
 
   final AppPreferenceStore _store;
@@ -70,6 +74,31 @@ class AppPreferences extends ChangeNotifier {
     await _store.write(_notificationsKey, enabled.toString());
     _notificationsEnabled = enabled;
     notifyListeners();
+  }
+
+  Future<Set<String>> dismissedAgendaReminderIds() async {
+    final storedIds = await _store.read(_dismissedAgendaRemindersKey);
+    if (storedIds == null) return {};
+
+    final decodedIds = jsonDecode(storedIds);
+    if (decodedIds is! List || decodedIds.any((id) => id is! String)) {
+      throw const FormatException(
+        'Stored dismissed agenda reminder IDs are invalid.',
+      );
+    }
+    return decodedIds.cast<String>().toSet();
+  }
+
+  Future<void> dismissAgendaReminder(String agendaItemId) async {
+    if (agendaItemId.isEmpty) {
+      throw ArgumentError.value(agendaItemId, 'agendaItemId');
+    }
+    final dismissedIds = await dismissedAgendaReminderIds();
+    if (!dismissedIds.add(agendaItemId)) return;
+    await _store.write(
+      _dismissedAgendaRemindersKey,
+      jsonEncode(dismissedIds.toList()),
+    );
   }
 
   Future<void> setLanguage(String languageCode) async {

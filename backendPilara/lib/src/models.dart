@@ -6,9 +6,13 @@ const maxDepositMaterials = 6;
 const maxDepositWeightKg = 10000.0;
 const weeklyChallengeScanCount = 'scan_count';
 const weeklyChallengeUniqueWasteTypes = 'unique_waste_types';
+const weeklyChallengeWasteTypeCounts = 'waste_type_counts';
+const weeklyChallengeMaxTarget = 100;
+const weeklyChallengeWasteTypes = {'Organik', 'Anorganik', 'B3', 'Lainnya'};
 const weeklyChallengeObjectiveTypes = {
   weeklyChallengeScanCount,
   weeklyChallengeUniqueWasteTypes,
+  weeklyChallengeWasteTypeCounts,
 };
 
 const depositCo2eFactorsKgPerKg = {
@@ -221,6 +225,9 @@ class WeeklyChallenge {
     required this.endsAt,
     required this.status,
     this.rewardPoints = pointsPerWeeklyChallenge,
+    this.cancelledAt,
+    this.coverImageDataUrl,
+    this.categoryTargets = const {},
   });
 
   final String id;
@@ -232,8 +239,11 @@ class WeeklyChallenge {
   final DateTime endsAt;
   final String status;
   final int rewardPoints;
+  final DateTime? cancelledAt;
+  final String? coverImageDataUrl;
+  final Map<String, int> categoryTargets;
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool includeCoverImageDataUrl = true}) => {
     'id': id,
     'title': title,
     'description': description,
@@ -243,6 +253,9 @@ class WeeklyChallenge {
     'endsAt': endsAt.toUtc().toIso8601String(),
     'status': status,
     'rewardPoints': rewardPoints,
+    'cancelledAt': cancelledAt?.toUtc().toIso8601String(),
+    'categoryTargets': categoryTargets,
+    if (includeCoverImageDataUrl) 'coverImageDataUrl': coverImageDataUrl,
   };
 }
 
@@ -253,6 +266,7 @@ class WeeklyChallengeProgress {
     required this.progress,
     required this.pointsAwarded,
     this.completedAt,
+    this.categoryProgress = const {},
   });
 
   final WeeklyChallenge challenge;
@@ -260,15 +274,17 @@ class WeeklyChallengeProgress {
   final int progress;
   final int pointsAwarded;
   final DateTime? completedAt;
+  final Map<String, int> categoryProgress;
 
   bool get isCompleted => completedAt != null;
 
   Map<String, Object?> toJson() => {
-    'challenge': challenge.toJson(),
+    'challenge': challenge.toJson(includeCoverImageDataUrl: false),
     'joinedAt': joinedAt.toUtc().toIso8601String(),
     'progress': progress,
     'completedAt': completedAt?.toUtc().toIso8601String(),
     'pointsAwarded': pointsAwarded,
+    'categoryProgress': categoryProgress,
   };
 }
 
@@ -276,10 +292,12 @@ class WeeklyChallengeProgressResult {
   const WeeklyChallengeProgressResult({
     required this.progress,
     this.completedAt,
+    this.categoryProgress = const {},
   });
 
   final int progress;
   final DateTime? completedAt;
+  final Map<String, int> categoryProgress;
 }
 
 WeeklyChallengeProgressResult calculateWeeklyChallengeProgress({
@@ -323,6 +341,34 @@ WeeklyChallengeProgressResult calculateWeeklyChallengeProgress({
     return WeeklyChallengeProgressResult(
       progress: wasteTypes.length.clamp(0, challenge.target).toInt(),
       completedAt: completedAt,
+    );
+  }
+  if (challenge.objectiveType == weeklyChallengeWasteTypeCounts) {
+    final categoryProgress = {
+      for (final wasteType in challenge.categoryTargets.keys) wasteType: 0,
+    };
+    DateTime? completedAt;
+    for (final scan in scans) {
+      final wasteType = scan['wasteType'];
+      if (wasteType is! String) continue;
+      final categoryTarget = challenge.categoryTargets[wasteType];
+      if (categoryTarget == null) continue;
+
+      final current = categoryProgress[wasteType]!;
+      if (current < categoryTarget) {
+        categoryProgress[wasteType] = current + 1;
+      }
+      if (categoryProgress.entries.every(
+        (entry) => entry.value >= challenge.categoryTargets[entry.key]!,
+      )) {
+        completedAt = DateTime.parse(scan['occurredAt']! as String).toUtc();
+        break;
+      }
+    }
+    return WeeklyChallengeProgressResult(
+      progress: categoryProgress.values.fold(0, (sum, count) => sum + count),
+      completedAt: completedAt,
+      categoryProgress: categoryProgress,
     );
   }
   throw StateError(
@@ -436,7 +482,18 @@ abstract interface class PilaraRepository {
     required List<int> imageBytes,
     required String contentType,
   });
-  Future<List<Map<String, Object?>>> listWastePoints();
+  Future<List<Map<String, Object?>>> listWastePoints({bool activeOnly = true});
+  Future<Map<String, Object?>> createWastePoint({
+    required Map<String, Object?> data,
+  });
+  Future<Map<String, Object?>?> updateWastePoint({
+    required String wastePointId,
+    required Map<String, Object?> data,
+  });
+  Future<Map<String, Object?>?> setWastePointActive({
+    required String wastePointId,
+    required bool active,
+  });
   Future<List<Map<String, Object?>>> listArticles();
   Future<Map<String, Object?>> createClassification({
     required int userId,
@@ -476,7 +533,35 @@ abstract interface class PilaraRepository {
     required int target,
     required DateTime startsAt,
     required DateTime endsAt,
+    Map<String, int> categoryTargets = const {},
   });
+  Future<WeeklyChallenge?> updateDraftWeeklyChallenge({
+    required String challengeId,
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    Map<String, int> categoryTargets = const {},
+  });
+  Future<bool> deleteDraftWeeklyChallenge({required String challengeId});
+  Future<WeeklyChallenge?> updatePublishedWeeklyChallengeText({
+    required String challengeId,
+    required String title,
+    required String description,
+    required DateTime now,
+  });
+  Future<WeeklyChallenge?> cancelWeeklyChallenge({
+    required String challengeId,
+    required DateTime now,
+  });
+  Future<WeeklyChallenge?> updateWeeklyChallengeCover({
+    required String challengeId,
+    required List<int> imageBytes,
+    required DateTime now,
+  });
+  Future<String?> weeklyChallengeCoverDataUrl({required String challengeId});
   Future<WeeklyChallenge?> publishWeeklyChallenge({
     required String challengeId,
     required DateTime now,

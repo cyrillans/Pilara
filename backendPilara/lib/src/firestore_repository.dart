@@ -7,6 +7,12 @@ import 'package:google_cloud_firestore/google_cloud_firestore.dart';
 import 'models.dart';
 
 const _eventTypes = {'cleanup', 'workshop', 'bank'};
+const _legacyWastePointSeedIds = {
+  'organic',
+  'recyclables',
+  'hazardous',
+  'mixed',
+};
 
 class FirestorePilaraRepository implements PilaraRepository {
   FirestorePilaraRepository._(this._firestore, this._firebaseApp);
@@ -25,9 +31,23 @@ class FirestorePilaraRepository implements PilaraRepository {
   Future<void> initialize() async {
     await ping();
     await Future.wait([
-      _seedCollection('waste_points', _wastePoints),
+      _removeLegacyWastePointSeeds(),
       _seedCollection('articles', _articles),
     ]);
+  }
+
+  Future<void> _removeLegacyWastePointSeeds() async {
+    final migration = _firestore
+        .collection('_migrations')
+        .doc('remove_legacy_waste_point_seeds_v1');
+    final collection = _firestore.collection('waste_points');
+    await _firestore.runTransaction((transaction) async {
+      if ((await transaction.get(migration)).exists) return;
+      for (final id in _legacyWastePointSeedIds) {
+        transaction.delete(collection.doc(id));
+      }
+      transaction.set(migration, {'appliedAt': DateTime.now().toUtc()});
+    });
   }
 
   Future<void> _seedCollection(
@@ -181,22 +201,77 @@ class FirestorePilaraRepository implements PilaraRepository {
       .doc(base64Url.encode(utf8.encode(email)).replaceAll('=', ''));
 
   @override
-  Future<List<Map<String, Object?>>> listWastePoints() async {
+  Future<List<Map<String, Object?>>> listWastePoints({
+    bool activeOnly = true,
+  }) async {
     final snapshot = await _firestore.collection('waste_points').get();
-    final seedById = {
-      for (final point in _wastePoints) point['id']!.toString(): point,
-    };
-    final points = snapshot.docs.map((document) {
-      final defaults = seedById[document.id];
-      return <String, Object?>{
-        ...?defaults,
-        ...Map<String, Object?>.from(document.data()),
-      };
-    }).toList();
+    final points = snapshot.docs
+        .map(
+          (document) => <String, Object?>{
+            'id': document.id,
+            ...Map<String, Object?>.from(document.data()),
+          },
+        )
+        .where((point) => !activeOnly || point['active'] == true)
+        .toList();
     points.sort(
       (a, b) => (a['name']! as String).compareTo(b['name']! as String),
     );
     return points;
+  }
+
+  @override
+  Future<Map<String, Object?>> createWastePoint({
+    required Map<String, Object?> data,
+  }) async {
+    final document = _firestore.collection('waste_points').doc();
+    final now = DateTime.now().toUtc();
+    final point = <String, Object?>{
+      ...data,
+      'id': document.id,
+      'rating': 0.0,
+      'active': true,
+      'createdAt': now,
+      'updatedAt': now,
+    };
+    await document.create(point);
+    return point;
+  }
+
+  @override
+  Future<Map<String, Object?>?> updateWastePoint({
+    required String wastePointId,
+    required Map<String, Object?> data,
+  }) async {
+    final document = _firestore.collection('waste_points').doc(wastePointId);
+    final snapshot = await document.get();
+    if (!snapshot.exists) return null;
+    await document.update({...data, 'updatedAt': DateTime.now().toUtc()});
+    return {
+      'id': wastePointId,
+      ...?snapshot.data(),
+      ...data,
+      'updatedAt': DateTime.now().toUtc(),
+    };
+  }
+
+  @override
+  Future<Map<String, Object?>?> setWastePointActive({
+    required String wastePointId,
+    required bool active,
+  }) async {
+    final document = _firestore.collection('waste_points').doc(wastePointId);
+    final snapshot = await document.get();
+    final data = snapshot.data();
+    if (!snapshot.exists || data == null) return null;
+    final updatedAt = DateTime.now().toUtc();
+    await document.update({'active': active, 'updatedAt': updatedAt});
+    return {
+      'id': wastePointId,
+      ...data,
+      'active': active,
+      'updatedAt': updatedAt,
+    };
   }
 
   @override
@@ -436,12 +511,23 @@ class FirestorePilaraRepository implements PilaraRepository {
     if (current.length > 1) {
       throw StateError('Multiple weekly challenges are active at once.');
     }
-    if (current.isNotEmpty) return current.first;
     final upcoming = challenges.where(
       (challenge) =>
           challenge.status == 'published' && challenge.startsAt.isAfter(now),
     );
-    return upcoming.isEmpty ? null : upcoming.last;
+    final challenge = current.isNotEmpty
+        ? current.first
+        : upcoming.isEmpty
+        ? null
+        : upcoming.last;
+    if (challenge == null) return null;
+    return _copyWeeklyChallenge(
+      challenge,
+      status: challenge.status,
+      coverImageDataUrl: await weeklyChallengeCoverDataUrl(
+        challengeId: challenge.id,
+      ),
+    );
   }
 
   @override
@@ -452,6 +538,7 @@ class FirestorePilaraRepository implements PilaraRepository {
     required int target,
     required DateTime startsAt,
     required DateTime endsAt,
+    Map<String, int> categoryTargets = const {},
   }) async {
     final document = _weeklyChallenges().doc();
     final challenge = WeeklyChallenge(
@@ -460,6 +547,7 @@ class FirestorePilaraRepository implements PilaraRepository {
       description: description,
       objectiveType: objectiveType,
       target: target,
+      categoryTargets: categoryTargets,
       startsAt: startsAt.toUtc(),
       endsAt: endsAt.toUtc(),
       status: 'draft',
@@ -469,6 +557,7 @@ class FirestorePilaraRepository implements PilaraRepository {
       'description': challenge.description,
       'objectiveType': challenge.objectiveType,
       'target': challenge.target,
+      'categoryTargets': challenge.categoryTargets,
       'startsAt': challenge.startsAt,
       'endsAt': challenge.endsAt,
       'status': challenge.status,
@@ -476,6 +565,163 @@ class FirestorePilaraRepository implements PilaraRepository {
       'createdAt': DateTime.now().toUtc(),
     });
     return challenge;
+  }
+
+  @override
+  Future<WeeklyChallenge?> updateDraftWeeklyChallenge({
+    required String challengeId,
+    required String title,
+    required String description,
+    required String objectiveType,
+    required int target,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    Map<String, int> categoryTargets = const {},
+  }) async {
+    final document = _weeklyChallenges().doc(challengeId);
+    return _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(document);
+      final data = snapshot.data();
+      if (data == null) return null;
+      final challenge = _weeklyChallengeFromData(challengeId, data);
+      if (challenge.status != 'draft') return null;
+      transaction.update(document, {
+        'title': title,
+        'description': description,
+        'objectiveType': objectiveType,
+        'target': target,
+        'categoryTargets': categoryTargets,
+        'startsAt': startsAt.toUtc(),
+        'endsAt': endsAt.toUtc(),
+        'updatedAt': DateTime.now().toUtc(),
+      });
+      return WeeklyChallenge(
+        id: challengeId,
+        title: title,
+        description: description,
+        objectiveType: objectiveType,
+        target: target,
+        categoryTargets: categoryTargets,
+        startsAt: startsAt.toUtc(),
+        endsAt: endsAt.toUtc(),
+        status: 'draft',
+        rewardPoints: challenge.rewardPoints,
+        coverImageDataUrl: challenge.coverImageDataUrl,
+      );
+    });
+  }
+
+  @override
+  Future<bool> deleteDraftWeeklyChallenge({required String challengeId}) async {
+    final document = _weeklyChallenges().doc(challengeId);
+    final coverDocument = _weeklyChallengeCover(challengeId);
+    return _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(document);
+      final data = snapshot.data();
+      if (data == null ||
+          _weeklyChallengeFromData(challengeId, data).status != 'draft') {
+        return false;
+      }
+      transaction.delete(document);
+      transaction.delete(coverDocument);
+      return true;
+    });
+  }
+
+  @override
+  Future<WeeklyChallenge?> updatePublishedWeeklyChallengeText({
+    required String challengeId,
+    required String title,
+    required String description,
+    required DateTime now,
+  }) async {
+    final document = _weeklyChallenges().doc(challengeId);
+    return _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(document);
+      final data = snapshot.data();
+      if (data == null) return null;
+      final challenge = _weeklyChallengeFromData(challengeId, data);
+      if (challenge.status != 'published' || !challenge.endsAt.isAfter(now)) {
+        return null;
+      }
+      transaction.update(document, {
+        'title': title,
+        'description': description,
+        'updatedAt': now.toUtc(),
+      });
+      return _copyWeeklyChallenge(
+        challenge,
+        status: 'published',
+        title: title,
+        description: description,
+      );
+    });
+  }
+
+  @override
+  Future<WeeklyChallenge?> cancelWeeklyChallenge({
+    required String challengeId,
+    required DateTime now,
+  }) async {
+    final document = _weeklyChallenges().doc(challengeId);
+    return _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(document);
+      final data = snapshot.data();
+      if (data == null) return null;
+      final challenge = _weeklyChallengeFromData(challengeId, data);
+      if (challenge.status != 'published' || !challenge.endsAt.isAfter(now)) {
+        return null;
+      }
+      transaction.update(document, {
+        'status': 'cancelled',
+        'cancelledAt': now.toUtc(),
+        'updatedAt': now.toUtc(),
+      });
+      return _copyWeeklyChallenge(
+        challenge,
+        status: 'cancelled',
+        cancelledAt: now,
+      );
+    });
+  }
+
+  @override
+  Future<WeeklyChallenge?> updateWeeklyChallengeCover({
+    required String challengeId,
+    required List<int> imageBytes,
+    required DateTime now,
+  }) async {
+    final document = _weeklyChallenges().doc(challengeId);
+    final coverDocument = _weeklyChallengeCover(challengeId);
+    final coverImageDataUrl =
+        'data:image/jpeg;base64,${base64Encode(imageBytes)}';
+    return _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(document);
+      final data = snapshot.data();
+      if (data == null) return null;
+      final challenge = _weeklyChallengeFromData(challengeId, data);
+      if (!_canUpdateWeeklyChallengeCover(challenge, now)) return null;
+      transaction.set(coverDocument, {
+        'coverImageDataUrl': coverImageDataUrl,
+        'updatedAt': now.toUtc(),
+      });
+      return _copyWeeklyChallenge(
+        challenge,
+        status: challenge.status,
+        coverImageDataUrl: coverImageDataUrl,
+      );
+    });
+  }
+
+  @override
+  Future<String?> weeklyChallengeCoverDataUrl({
+    required String challengeId,
+  }) async {
+    final snapshot = await _weeklyChallengeCover(challengeId).get();
+    final data = snapshot.data();
+    return data == null
+        ? null
+        : _optionalStringField(data, 'coverImageDataUrl');
   }
 
   @override
@@ -570,6 +816,9 @@ class FirestorePilaraRepository implements PilaraRepository {
     if (existingCompletion != null) {
       return _weeklyChallengeProgressFromData(challenge, participationData);
     }
+    if (challenge.status == 'cancelled') {
+      return _weeklyChallengeProgressFromData(challenge, participationData);
+    }
 
     final activities = await listActivities(
       userId: userId,
@@ -587,15 +836,20 @@ class FirestorePilaraRepository implements PilaraRepository {
       final currentChallenge = await transaction.get(challengeDocument);
       final currentData = currentParticipation.data();
       if (currentData == null || currentData['completedAt'] != null) return;
-      if (currentChallenge.data() == null) {
+      final currentChallengeData = currentChallenge.data();
+      if (currentChallengeData == null) {
         throw StateError(
           'Weekly challenge disappeared during progress update.',
         );
+      }
+      if (_optionalStringField(currentChallengeData, 'status') != 'published') {
+        return;
       }
 
       if (result.completedAt == null) {
         transaction.update(participation, {
           'progress': result.progress,
+          'categoryProgress': result.categoryProgress,
           'updatedAt': now.toUtc(),
         });
         return;
@@ -616,6 +870,7 @@ class FirestorePilaraRepository implements PilaraRepository {
       };
       transaction.update(participation, {
         'progress': result.progress,
+        'categoryProgress': result.categoryProgress,
         'completedAt': result.completedAt,
         'pointsAwarded': challenge.rewardPoints,
         'completionActivityId': activityId,
@@ -633,7 +888,15 @@ class FirestorePilaraRepository implements PilaraRepository {
     if (updatedData == null) {
       throw StateError('Weekly challenge participation disappeared.');
     }
-    return _weeklyChallengeProgressFromData(challenge, updatedData);
+    final updatedChallenge = await challengeDocument.get();
+    final updatedChallengeData = updatedChallenge.data();
+    if (updatedChallengeData == null) {
+      throw StateError('Weekly challenge disappeared during progress update.');
+    }
+    return _weeklyChallengeProgressFromData(
+      _weeklyChallengeFromData(challengeId, updatedChallengeData),
+      updatedData,
+    );
   }
 
   @override
@@ -860,6 +1123,9 @@ class FirestorePilaraRepository implements PilaraRepository {
   CollectionReference<DocumentData> _weeklyChallenges() =>
       _firestore.collection('weekly_challenges');
 
+  DocumentReference<DocumentData> _weeklyChallengeCover(String challengeId) =>
+      _weeklyChallenges().doc(challengeId).collection('covers').doc('current');
+
   CollectionReference<DocumentData> _weeklyChallengeParticipation(int userId) =>
       _firestore.collection('users/$userId/weekly_challenge_participation');
 
@@ -886,8 +1152,26 @@ class FirestorePilaraRepository implements PilaraRepository {
   WeeklyChallenge _weeklyChallengeFromData(String id, DocumentData data) {
     final objectiveType = _stringField(data, 'objectiveType');
     final status = _stringField(data, 'status');
+    final categoryTargets =
+        _optionalIntMapField(data, 'categoryTargets') ?? const <String, int>{};
+    final categoryTargetTotal = categoryTargets.values.fold(
+      0,
+      (total, target) => total + target,
+    );
+    final cancelledAt = data['cancelledAt'] == null
+        ? null
+        : _dateField(data, 'cancelledAt');
     if (!weeklyChallengeObjectiveTypes.contains(objectiveType) ||
-        !{'draft', 'published'}.contains(status)) {
+        !{'draft', 'published', 'cancelled'}.contains(status) ||
+        (status == 'cancelled' && cancelledAt == null) ||
+        (objectiveType == weeklyChallengeWasteTypeCounts &&
+            (categoryTargets.isEmpty ||
+                categoryTargets.keys.any(
+                  (wasteType) => !weeklyChallengeWasteTypes.contains(wasteType),
+                ) ||
+                categoryTargets.values.any((target) => target < 1) ||
+                categoryTargetTotal > weeklyChallengeMaxTarget ||
+                categoryTargetTotal != _intField(data, 'target')))) {
       throw StateError('Firestore weekly challenge has invalid configuration.');
     }
     return WeeklyChallenge(
@@ -896,11 +1180,13 @@ class FirestorePilaraRepository implements PilaraRepository {
       description: _stringField(data, 'description'),
       objectiveType: objectiveType,
       target: _intField(data, 'target'),
+      categoryTargets: categoryTargets,
       startsAt: _dateField(data, 'startsAt'),
       endsAt: _dateField(data, 'endsAt'),
       status: status,
       rewardPoints:
           _optionalIntField(data, 'rewardPoints') ?? pointsPerWeeklyChallenge,
+      cancelledAt: cancelledAt,
     );
   }
 
@@ -912,6 +1198,8 @@ class FirestorePilaraRepository implements PilaraRepository {
     joinedAt: _dateField(data, 'joinedAt'),
     progress: _intField(data, 'progress'),
     pointsAwarded: _intField(data, 'pointsAwarded'),
+    categoryProgress:
+        _optionalIntMapField(data, 'categoryProgress') ?? const <String, int>{},
     completedAt: data['completedAt'] == null
         ? null
         : _dateField(data, 'completedAt'),
@@ -920,17 +1208,31 @@ class FirestorePilaraRepository implements PilaraRepository {
   WeeklyChallenge _copyWeeklyChallenge(
     WeeklyChallenge challenge, {
     required String status,
+    String? title,
+    String? description,
+    DateTime? cancelledAt,
+    String? coverImageDataUrl,
   }) => WeeklyChallenge(
     id: challenge.id,
-    title: challenge.title,
-    description: challenge.description,
+    title: title ?? challenge.title,
+    description: description ?? challenge.description,
     objectiveType: challenge.objectiveType,
     target: challenge.target,
+    categoryTargets: challenge.categoryTargets,
     startsAt: challenge.startsAt,
     endsAt: challenge.endsAt,
     status: status,
     rewardPoints: challenge.rewardPoints,
+    cancelledAt: cancelledAt ?? challenge.cancelledAt,
+    coverImageDataUrl: coverImageDataUrl ?? challenge.coverImageDataUrl,
   );
+
+  bool _canUpdateWeeklyChallengeCover(
+    WeeklyChallenge challenge,
+    DateTime now,
+  ) =>
+      challenge.status == 'draft' ||
+      (challenge.status == 'published' && challenge.endsAt.isAfter(now));
 
   CommunityEvent _eventFromData(
     String id,
@@ -1044,6 +1346,25 @@ class FirestorePilaraRepository implements PilaraRepository {
     return value.toInt();
   }
 
+  static Map<String, int>? _optionalIntMapField(
+    Map<String, Object?> data,
+    String field,
+  ) {
+    final value = data[field];
+    if (value == null) return null;
+    if (value is! Map) {
+      throw StateError('Firestore field "$field" is not a map.');
+    }
+    final result = <String, int>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String || entry.value is! int) {
+        throw StateError('Firestore field "$field" has invalid entries.');
+      }
+      result[entry.key as String] = entry.value as int;
+    }
+    return result;
+  }
+
   static double _doubleField(Map<String, Object?> data, String field) {
     final value = data[field];
     if (value is! num || !value.isFinite) {
@@ -1070,86 +1391,6 @@ class FirestorePilaraRepository implements PilaraRepository {
   @override
   Future<void> close() => _firebaseApp.close();
 }
-
-const _wastePoints = <Map<String, Object?>>[
-  {
-    'id': 'organic',
-    'name': 'Titik Pilah Organik',
-    'address': 'Lokasi pengelolaan sampah organik',
-    'description':
-        'Menerima sampah organik seperti sisa makanan, daun, dan limbah dapur.',
-    'category': 'Organik',
-    'city': 'Pekanbaru',
-    'latitude': 0.5105,
-    'longitude': 101.4515,
-    'accepts': ['sisa makanan', 'daun', 'ranting', 'kulit buah'],
-    'acceptedWaste': ['Organik'],
-    'openHour': '08.00',
-    'closeHour': '17.00',
-    'closedDays': [7],
-    'phone': null,
-    'rating': 4.7,
-    'openTime': '08.00 - 17.00',
-    'icon': 'eco',
-  },
-  {
-    'id': 'recyclables',
-    'name': 'Titik Daur Ulang Anorganik',
-    'address': 'Lokasi pengumpulan sampah anorganik',
-    'description': 'Menerima botol plastik, kardus, kertas, kaleng, dan material daur ulang.',
-    'category': 'Anorganik',
-    'city': 'Pekanbaru',
-    'latitude': 0.5028,
-    'longitude': 101.4430,
-    'accepts': ['botol plastik', 'kaleng', 'kardus', 'kertas'],
-    'acceptedWaste': ['Anorganik'],
-    'openHour': '08.00',
-    'closeHour': '18.00',
-    'closedDays': [7],
-    'phone': null,
-    'rating': 4.8,
-    'openTime': '08.00 - 18.00',
-    'icon': 'recycling',
-  },
-  {
-    'id': 'hazardous',
-    'name': 'Titik Pengumpulan B3',
-    'address': 'Lokasi khusus limbah B3',
-    'description': 'Area khusus untuk pengumpulan limbah berbahaya seperti baterai dan lampu.',
-    'category': 'B3',
-    'city': 'Pekanbaru',
-    'latitude': 0.5135,
-    'longitude': 101.4400,
-    'accepts': ['baterai', 'lampu', 'obat kedaluwarsa', 'elektronik kecil'],
-    'acceptedWaste': ['B3'],
-    'openHour': '09.00',
-    'closeHour': '16.00',
-    'closedDays': [7],
-    'phone': null,
-    'rating': 4.6,
-    'openTime': '09.00 - 16.00',
-    'icon': 'warning',
-  },
-  {
-    'id': 'mixed',
-    'name': 'Titik Sampah Campuran',
-    'address': 'Lokasi pengelolaan sampah lainnya',
-    'description': 'Tempat pengumpulan untuk kategori sampah yang belum termasuk kategori utama.',
-    'category': 'Residu',
-    'city': 'Pekanbaru',
-    'latitude': 0.4980,
-    'longitude': 101.4540,
-    'accepts': ['popok', 'tisu bekas', 'puntung rokok', 'sapu rusak'],
-    'acceptedWaste': ['Lainnya'],
-    'openHour': '08.00',
-    'closeHour': '17.00',
-    'closedDays': [7],
-    'phone': null,
-    'rating': 4.5,
-    'openTime': '08.00 - 17.00',
-    'icon': 'delete',
-  },
-];
 
 const _articles = <Map<String, Object?>>[
   {

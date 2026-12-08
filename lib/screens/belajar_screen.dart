@@ -1044,15 +1044,96 @@ final List<Tutorial> sortedTutorials = List.unmodifiable(tutorials);
 // STYLE
 // ==================================================================
 
-const _ink = Color(0xFF18221C);
-const _muted = Color(0xFF75837B);
-const _line = Color(0xFFE9EEEA);
-const _green = Color(0xFF2E9E5B);
-const _darkGreen = Color(0xFF1B5E20);
-const _brand = Color(0xFF2E7D32);
-const _soft = Color(0xFFE8F5E9);
-const _bgColor = Color(0xFFF6F9F7);
-const _amber = Color(0xFFF2A100);
+class _LearnPalette {
+  const _LearnPalette({
+    required this.background,
+    required this.surface,
+    required this.ink,
+    required this.muted,
+    required this.line,
+    required this.green,
+    required this.darkGreen,
+    required this.brand,
+    required this.onBrand,
+    required this.soft,
+    required this.amber,
+    required this.successBackground,
+    required this.successBorder,
+    required this.focusBorder,
+    required this.highlightBackground,
+    required this.tipBackground,
+    required this.tipText,
+    required this.disabledCheck,
+    required this.disabledText,
+  });
+
+  final Color background;
+  final Color surface;
+  final Color ink;
+  final Color muted;
+  final Color line;
+  final Color green;
+  final Color darkGreen;
+  final Color brand;
+  final Color onBrand;
+  final Color soft;
+  final Color amber;
+  final Color successBackground;
+  final Color successBorder;
+  final Color focusBorder;
+  final Color highlightBackground;
+  final Color tipBackground;
+  final Color tipText;
+  final Color disabledCheck;
+  final Color disabledText;
+
+  static const light = _LearnPalette(
+    background: Color(0xFFF6F9F7),
+    surface: Colors.white,
+    ink: Color(0xFF18221C),
+    muted: Color(0xFF75837B),
+    line: Color(0xFFE9EEEA),
+    green: Color(0xFF2E9E5B),
+    darkGreen: Color(0xFF1B5E20),
+    brand: Color(0xFF2E7D32),
+    onBrand: Colors.white,
+    soft: Color(0xFFE8F5E9),
+    amber: Color(0xFFF2A100),
+    successBackground: Color(0xFFEAF6EE),
+    successBorder: Color(0xFFD5EBDC),
+    focusBorder: Color(0xFFC8E6C9),
+    highlightBackground: Color(0xFFFFF4D6),
+    tipBackground: Color(0xFFFFF8E1),
+    tipText: Color(0xFF7A5200),
+    disabledCheck: Color(0xFFC9D3CD),
+    disabledText: Color(0xFFB0BEC5),
+  );
+
+  static const dark = _LearnPalette(
+    background: Color(0xFF111813),
+    surface: Color(0xFF19221D),
+    ink: Color(0xFFE6EEE8),
+    muted: Color(0xFFB5C2B9),
+    line: Color(0xFF3B4940),
+    green: Color(0xFF91D5A9),
+    darkGreen: Color(0xFFC4E8CE),
+    brand: Color(0xFF91D5A9),
+    onBrand: Color(0xFF142019),
+    soft: Color(0xFF26382D),
+    amber: Color(0xFFFFC857),
+    successBackground: Color(0xFF23382B),
+    successBorder: Color(0xFF3D5946),
+    focusBorder: Color(0xFF3D5946),
+    highlightBackground: Color(0xFF3B311A),
+    tipBackground: Color(0xFF3B311A),
+    tipText: Color(0xFFF4DB9E),
+    disabledCheck: Color(0xFF64736A),
+    disabledText: Color(0xFF7F8B83),
+  );
+
+  static _LearnPalette of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
+}
 
 IconData _getIcon(String name) {
   switch (name) {
@@ -1087,11 +1168,15 @@ void _openTutorial(BuildContext context, Tutorial t) {
 }
 
 BoxDecoration _card(
-        {double radius = 20, Color color = Colors.white, Color? border}) =>
+  BuildContext context, {
+  double radius = 20,
+  Color? color,
+  Color? border,
+}) =>
     BoxDecoration(
-      color: color,
+      color: color ?? _LearnPalette.of(context).surface,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: border ?? _line),
+      border: Border.all(color: border ?? _LearnPalette.of(context).line),
     );
 
 // ==================================================================
@@ -1134,35 +1219,36 @@ class _LearnScreenState extends State<LearnScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: _bgColor,
+      return Scaffold(
+        backgroundColor: colors.background,
         body: Center(child: CircularProgressIndicator()),
       );
     }
     if (_loadError != null) {
       return Scaffold(
-        backgroundColor: _bgColor,
+        backgroundColor: colors.background,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
+                Text(
                   'Progres belajar tidak dapat dimuat.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: _ink,
+                    color: colors.ink,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   _loadError!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: _muted),
+                  style: TextStyle(color: colors.muted),
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
@@ -1179,32 +1265,38 @@ class _LearnScreenState extends State<LearnScreen> {
     return ListenableBuilder(
       listenable: progressStore,
       builder: (context, _) {
+        final colors = _LearnPalette.of(context);
         final learning = tutorials
             .where((t) =>
                 progressStore.isStarted(t.id) && !progressStore.isFinished(t))
             .toList();
 
         return Scaffold(
-          backgroundColor: _bgColor,
+          backgroundColor: colors.background,
           body: SafeArea(
             bottom: false,
             child: CustomScrollView(
               slivers: [
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(22, 20, 22, 16),
+                    padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Belajar',
-                            style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: _ink,
-                                letterSpacing: -0.5)),
-                        SizedBox(height: 4),
-                        Text('Ubah sampahmu jadi sesuatu yang berguna.',
-                            style: TextStyle(fontSize: 13, color: _muted)),
+                        Text(
+                          'Belajar',
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: colors.ink,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Ubah sampahmu jadi sesuatu yang berguna.',
+                          style: TextStyle(fontSize: 13, color: colors.muted),
+                        ),
                       ],
                     ),
                   ),
@@ -1221,28 +1313,34 @@ class _LearnScreenState extends State<LearnScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('${sortedTutorials.length} tutorial',
-                            style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: _ink)),
-                        const Row(
+                        Text(
+                          '${sortedTutorials.length} tutorial',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
+                        ),
+                        Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.star_rounded, size: 14, color: _amber),
-                            SizedBox(width: 3),
-                            Text('panduan langkah demi langkah',
-                                style:
-                                    TextStyle(fontSize: 11.5, color: _muted)),
+                            Icon(Icons.star_rounded,
+                                size: 14, color: colors.amber),
+                            const SizedBox(width: 3),
+                            Text(
+                              'panduan langkah demi langkah',
+                              style: TextStyle(
+                                  fontSize: 11.5, color: colors.muted),
+                            ),
                           ],
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                     child: _FocusBanner(),
                   ),
                 ),
@@ -1376,6 +1474,7 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
   }
 
   void _showCompletionDialog() {
+    final colors = _LearnPalette.of(context);
     final currentIndex = sortedTutorials.indexWhere((item) => item.id == t.id);
     final hasNext =
         currentIndex >= 0 && currentIndex + 1 < sortedTutorials.length;
@@ -1389,25 +1488,25 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
             Container(
               width: 76,
               height: 76,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE8F5E9),
+              decoration: BoxDecoration(
+                color: colors.soft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.emoji_events_rounded,
-                  size: 42, color: _green),
+              child: Icon(Icons.emoji_events_rounded,
+                  size: 42, color: colors.green),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Hebat! Tutorial selesai',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 19, fontWeight: FontWeight.w800, color: _ink),
+                  fontSize: 19, fontWeight: FontWeight.w800, color: colors.ink),
             ),
             const SizedBox(height: 8),
             Text(
               'Kamu berhasil menuntaskan ${t.steps.length} langkah ${t.title}. Terima kasih sudah ikut mengurangi sampah!',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, height: 1.45, color: _muted),
+              style: TextStyle(fontSize: 13, height: 1.45, color: colors.muted),
             ),
           ],
         ),
@@ -1419,8 +1518,8 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
               _goToNextTutorial();
             },
             style: FilledButton.styleFrom(
-              backgroundColor: _brand,
-              foregroundColor: Colors.white,
+              backgroundColor: colors.brand,
+              foregroundColor: colors.onBrand,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14)),
             ),
@@ -1438,6 +1537,7 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
     return ListenableBuilder(
       listenable: progressStore,
       builder: (context, _) {
+        final colors = _LearnPalette.of(context);
         final total = t.steps.length;
         final done = progressStore.doneCount(t.id);
         final started = progressStore.isStarted(t.id);
@@ -1446,19 +1546,19 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
         final canMarkDone = !started || (started && _open == done && !finished);
 
         return Scaffold(
-          backgroundColor: _bgColor,
+          backgroundColor: colors.background,
           appBar: AppBar(
-            backgroundColor: _bgColor,
+            backgroundColor: colors.background,
             elevation: 0,
             scrolledUnderElevation: 0,
             leading: IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                    color: _ink, size: 20),
+                icon: Icon(Icons.arrow_back_ios_new_rounded,
+                    color: colors.ink, size: 20),
                 onPressed: () => Navigator.pop(context)),
             actions: [
               if (started)
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_horiz_rounded, color: _ink),
+                  icon: Icon(Icons.more_horiz_rounded, color: colors.ink),
                   onSelected: (_) {
                     _resetProgress();
                   },
@@ -1493,23 +1593,23 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
               const SizedBox(height: 20),
               Text(
                 t.title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: _ink,
+                  color: colors.ink,
                   height: 1.2,
                 ),
               ),
               const SizedBox(height: 6),
               Text(t.shortDesc,
-                  style: const TextStyle(
-                      fontSize: 14, color: _muted, height: 1.45)),
+                  style: TextStyle(
+                      fontSize: 14, color: colors.muted, height: 1.45)),
               const SizedBox(height: 16),
 
               // STATISTIK
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                decoration: _card(),
+                decoration: _card(context),
                 child: Row(
                   children: [
                     _Stat(
@@ -1534,7 +1634,7 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: _card(),
+                  decoration: _card(context),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1542,14 +1642,14 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(finished ? 'Selesai' : 'Progresmu',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
-                                  color: _ink)),
+                                  color: colors.ink)),
                           Text('$done dari $total langkah',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 12,
-                                  color: _muted,
+                                  color: colors.muted,
                                   fontWeight: FontWeight.w600)),
                         ],
                       ),
@@ -1559,8 +1659,8 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                         child: LinearProgressIndicator(
                             value: done / total,
                             minHeight: 8,
-                            backgroundColor: _soft,
-                            color: _green),
+                            backgroundColor: colors.soft,
+                            color: colors.green),
                       ),
                     ],
                   ),
@@ -1610,9 +1710,9 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAF6EE),
+                    color: colors.successBackground,
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFD5EBDC)),
+                    border: Border.all(color: colors.successBorder),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1620,15 +1720,15 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                       Container(
                         width: 48,
                         height: 48,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
+                        decoration: BoxDecoration(
+                          color: colors.surface,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.emoji_events_rounded,
-                            color: _amber, size: 27),
+                        child: Icon(Icons.emoji_events_rounded,
+                            color: colors.amber, size: 27),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1636,14 +1736,14 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                                 style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
-                                    color: _darkGreen)),
-                            SizedBox(height: 4),
+                                    color: colors.darkGreen)),
+                            const SizedBox(height: 4),
                             Text(
                                 'Semua langkah tutorial sudah selesai. Progres ini tersimpan di perangkatmu.',
                                 style: TextStyle(
                                     fontSize: 12.5,
                                     height: 1.4,
-                                    color: _muted)),
+                                    color: colors.muted)),
                           ],
                         ),
                       ),
@@ -1656,34 +1756,34 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
               const SizedBox(height: 28),
               Container(
                 padding: const EdgeInsets.all(18),
-                decoration: _card(
-                    color: const Color(0xFFEAF6EE),
-                    border: const Color(0xFFD5EBDC)),
+                decoration: _card(context,
+                    color: colors.successBackground,
+                    border: colors.successBorder),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
                         Icon(Icons.agriculture_rounded,
-                            color: _darkGreen, size: 22),
-                        SizedBox(width: 8),
+                            color: colors.darkGreen, size: 22),
+                        const SizedBox(width: 8),
                         Text('Panen & hasil',
                             style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
-                                color: _ink)),
+                                color: colors.ink)),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Text(t.harvest,
-                        style: const TextStyle(
-                            fontSize: 13.5, color: _ink, height: 1.5)),
+                        style: TextStyle(
+                            fontSize: 13.5, color: colors.ink, height: 1.5)),
                     const SizedBox(height: 14),
-                    const Text('Tanda siap panen',
+                    Text('Tanda siap panen',
                         style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: _muted)),
+                            color: colors.muted)),
                     const SizedBox(height: 8),
                     for (final s in t.signs)
                       Padding(
@@ -1691,16 +1791,16 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Padding(
-                                padding: EdgeInsets.only(top: 1),
+                            Padding(
+                                padding: const EdgeInsets.only(top: 1),
                                 child: Icon(Icons.check_circle_rounded,
-                                    size: 16, color: _green)),
+                                    size: 16, color: colors.green)),
                             const SizedBox(width: 8),
                             Expanded(
                                 child: Text(s,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 13,
-                                        color: _ink,
+                                        color: colors.ink,
                                         height: 1.35))),
                           ],
                         ),
@@ -1715,11 +1815,11 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                   sub: 'Setelah panen, apa lagi yang bisa dilakukan'),
               const SizedBox(height: 12),
               Container(
-                decoration: _card(),
+                decoration: _card(context),
                 child: Column(
                   children: [
                     for (var i = 0; i < t.development.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, color: _line),
+                      if (i > 0) Divider(height: 1, color: colors.line),
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Row(
@@ -1729,10 +1829,10 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                               width: 34,
                               height: 34,
                               decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF4D6),
+                                  color: colors.highlightBackground,
                                   borderRadius: BorderRadius.circular(12)),
-                              child: const Icon(Icons.lightbulb_rounded,
-                                  size: 18, color: _amber),
+                              child: Icon(Icons.lightbulb_rounded,
+                                  size: 18, color: colors.amber),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -1740,15 +1840,15 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(t.development[i].title,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
-                                          color: _ink)),
+                                          color: colors.ink)),
                                   const SizedBox(height: 3),
                                   Text(t.development[i].desc,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                           fontSize: 12.5,
-                                          color: _muted,
+                                          color: colors.muted,
                                           height: 1.45)),
                                 ],
                               ),
@@ -1765,11 +1865,11 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
               const SizedBox(height: 12),
               Container(
                 clipBehavior: Clip.antiAlias,
-                decoration: _card(),
+                decoration: _card(context),
                 child: Column(
                   children: [
                     for (var i = 0; i < t.troubles.length; i++) ...[
-                      if (i > 0) const Divider(height: 1, color: _line),
+                      if (i > 0) Divider(height: 1, color: colors.line),
                       Theme(
                         data: Theme.of(context)
                             .copyWith(dividerColor: Colors.transparent),
@@ -1780,20 +1880,20 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                               const EdgeInsets.fromLTRB(16, 0, 16, 14),
                           shape: const Border(),
                           collapsedShape: const Border(),
-                          iconColor: _muted,
-                          collapsedIconColor: _muted,
+                          iconColor: colors.muted,
+                          collapsedIconColor: colors.muted,
                           title: Text(t.troubles[i].q,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
-                                  color: _ink)),
+                                  color: colors.ink)),
                           children: [
                             Align(
                               alignment: Alignment.centerLeft,
                               child: Text(t.troubles[i].a,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 13,
-                                      color: _muted,
+                                      color: colors.muted,
                                       height: 1.5)),
                             ),
                           ],
@@ -1809,10 +1909,10 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration:
-                    _card(color: _soft, border: const Color(0xFFD5EBDC)),
+                    _card(context, color: colors.soft, border: colors.line),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1820,12 +1920,14 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                               style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w800,
-                                  color: _ink)),
-                          SizedBox(height: 3),
+                                  color: colors.ink)),
+                          const SizedBox(height: 3),
                           Text(
                               'Tanyakan langsung ke Pilara soal langkah yang sedang kamu kerjakan.',
                               style: TextStyle(
-                                  fontSize: 12.5, color: _muted, height: 1.4)),
+                                  fontSize: 12.5,
+                                  color: colors.muted,
+                                  height: 1.4)),
                         ],
                       ),
                     ),
@@ -1837,8 +1939,8 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                             'Tentang ${t.title}: apa yang ingin kamu tanyakan?',
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _brand,
-                        foregroundColor: Colors.white,
+                        backgroundColor: colors.brand,
+                        foregroundColor: colors.onBrand,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
@@ -1854,9 +1956,9 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
           bottomNavigationBar: Container(
             padding: EdgeInsets.fromLTRB(
                 20, 12, 20, 12 + MediaQuery.of(context).padding.bottom),
-            decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: _line))),
+            decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(top: BorderSide(color: colors.line))),
             child: SizedBox(
               height: 50,
               child: ElevatedButton.icon(
@@ -1895,8 +1997,8 @@ class _TutorialDetailScreenState extends State<TutorialDetailScreen> {
                       fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _brand,
-                  foregroundColor: Colors.white,
+                  backgroundColor: colors.brand,
+                  foregroundColor: colors.onBrand,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
@@ -1914,7 +2016,7 @@ void _showLearningSheet(BuildContext context, List<Tutorial> learning) {
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: _LearnPalette.of(context).surface,
     shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     builder: (sheetContext) => SafeArea(
@@ -1926,16 +2028,18 @@ void _showLearningSheet(BuildContext context, List<Tutorial> learning) {
           children: [
             const Center(child: _SheetHandle()),
             const SizedBox(height: 8),
-            const Text('Sedang kamu pelajari',
+            Text('Sedang kamu pelajari',
                 style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w800, color: _ink)),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: _LearnPalette.of(sheetContext).ink)),
             const SizedBox(height: 14),
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: learning.length,
-                separatorBuilder: (_, __) =>
-                    const Divider(height: 1, color: _line),
+                separatorBuilder: (_, __) => Divider(
+                    height: 1, color: _LearnPalette.of(sheetContext).line),
                 itemBuilder: (_, i) {
                   final t = learning[i];
                   final done = progressStore.doneCount(t.id);
@@ -1964,35 +2068,40 @@ void _showLearningSheet(BuildContext context, List<Tutorial> learning) {
                                 Text(t.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.w800,
-                                        color: _ink)),
+                                        color: _LearnPalette.of(sheetContext)
+                                            .ink)),
                                 const SizedBox(height: 2),
                                 Text(
                                     'Langkah ${done + 1}: ${t.steps[done].title}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 12, color: _muted)),
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: _LearnPalette.of(sheetContext)
+                                            .muted)),
                                 const SizedBox(height: 7),
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(6),
                                   child: LinearProgressIndicator(
                                       value: done / total,
                                       minHeight: 5,
-                                      backgroundColor: _soft,
-                                      color: _green),
+                                      backgroundColor:
+                                          _LearnPalette.of(sheetContext).soft,
+                                      color:
+                                          _LearnPalette.of(sheetContext).green),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 10),
                           Text('$done/$total',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: _muted)),
+                                  color: _LearnPalette.of(sheetContext).muted)),
                         ],
                       ),
                     ),
@@ -2016,23 +2125,24 @@ class _FocusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F5E9),
+        color: colors.soft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFC8E6C9)),
+        border: Border.all(color: colors.focusBorder),
       ),
       child: Row(
         children: [
-          const Icon(Icons.eco_rounded, color: _darkGreen, size: 20),
+          Icon(Icons.eco_rounded, color: colors.darkGreen, size: 20),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Text(
               'Fokus sampah organik. Kategori anorganik & B3 segera hadir.',
               style: TextStyle(
                   fontSize: 12,
-                  color: _darkGreen,
+                  color: colors.darkGreen,
                   fontWeight: FontWeight.w600,
                   height: 1.3),
             ),
@@ -2050,6 +2160,7 @@ class _TutorialArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     final fallback = Stack(
       fit: StackFit.expand,
       children: [
@@ -2062,7 +2173,8 @@ class _TutorialArt extends StatelessWidget {
         ),
         Center(
             child: Icon(_getIcon(tutorial.iconName),
-                size: iconSize, color: _darkGreen.withValues(alpha: 0.75))),
+                size: iconSize,
+                color: colors.darkGreen.withValues(alpha: 0.75))),
       ],
     );
 
@@ -2085,8 +2197,9 @@ class _SheetHandle extends StatelessWidget {
       margin: const EdgeInsets.only(top: 12, bottom: 4),
       width: 40,
       height: 4,
-      decoration:
-          BoxDecoration(color: _line, borderRadius: BorderRadius.circular(4)),
+      decoration: BoxDecoration(
+          color: _LearnPalette.of(context).line,
+          borderRadius: BorderRadius.circular(4)),
     );
   }
 }
@@ -2105,6 +2218,7 @@ class _HeaderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const size = 38.0;
+    final colors = _LearnPalette.of(context);
     return Tooltip(
       message: tooltip,
       child: GestureDetector(
@@ -2113,20 +2227,21 @@ class _HeaderButton extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: filled ? _brand : Colors.white,
+            color: filled ? colors.brand : colors.surface,
             shape: BoxShape.circle,
-            border: Border.all(color: filled ? Colors.transparent : _line),
+            border:
+                Border.all(color: filled ? Colors.transparent : colors.line),
             boxShadow: filled
                 ? [
                     BoxShadow(
-                        color: _brand.withValues(alpha: 0.28),
+                        color: colors.brand.withValues(alpha: 0.28),
                         blurRadius: 12,
                         offset: const Offset(0, 4))
                   ]
                 : null,
           ),
           child: Icon(icon,
-              size: size * 0.47, color: filled ? Colors.white : _ink),
+              size: size * 0.47, color: filled ? colors.onBrand : colors.ink),
         ),
       ),
     );
@@ -2140,19 +2255,20 @@ class _LearningPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const h = 52.0;
+    final colors = _LearnPalette.of(context);
 
     if (learning.isEmpty) {
       return Container(
         height: h,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-            color: Colors.white,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(h / 2),
-            border: Border.all(color: _line)),
-        child: const Row(
+            border: Border.all(color: colors.line)),
+        child: Row(
           children: [
-            Icon(Icons.eco_rounded, size: 22, color: _green),
-            SizedBox(width: 10),
+            Icon(Icons.eco_rounded, size: 22, color: colors.green),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -2161,16 +2277,16 @@ class _LearningPill extends StatelessWidget {
                   Text('Sedang kamu pelajari',
                       style: TextStyle(
                           fontSize: 10.5,
-                          color: _muted,
+                          color: colors.muted,
                           fontWeight: FontWeight.w600)),
-                  SizedBox(height: 1),
+                  const SizedBox(height: 1),
                   Text('Belum ada, yuk mulai!',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: _ink)),
+                          color: colors.ink)),
                 ],
               ),
             ),
@@ -2184,10 +2300,10 @@ class _LearningPill extends StatelessWidget {
     final total = t.steps.length;
 
     return Material(
-      color: Colors.white,
+      color: colors.surface,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(h / 2),
-          side: const BorderSide(color: _line)),
+          side: BorderSide(color: colors.line)),
       child: InkWell(
         customBorder:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(h / 2)),
@@ -2211,12 +2327,13 @@ class _LearningPill extends StatelessWidget {
                       child: CircularProgressIndicator(
                         value: done / total,
                         strokeWidth: 3,
-                        backgroundColor: _soft,
-                        color: _green,
+                        backgroundColor: colors.soft,
+                        color: colors.green,
                         strokeCap: StrokeCap.round,
                       ),
                     ),
-                    Icon(_getIcon(t.iconName), size: 15, color: _darkGreen),
+                    Icon(_getIcon(t.iconName),
+                        size: 15, color: colors.darkGreen),
                   ],
                 ),
               ),
@@ -2226,30 +2343,33 @@ class _LearningPill extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Sedang kamu pelajari',
+                    Text('Sedang kamu pelajari',
                         style: TextStyle(
                             fontSize: 10.5,
-                            color: _muted,
+                            color: colors.muted,
                             fontWeight: FontWeight.w600)),
                     const SizedBox(height: 1),
                     Text(
                       '${t.title} · $done/$total',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
-                          color: _ink),
+                          color: colors.ink),
                     ),
                   ],
                 ),
               ),
               if (learning.length > 1) ...[
                 const SizedBox(width: 8),
-                _Chip(label: '+${learning.length - 1}', bg: _soft, fg: _brand),
+                _Chip(
+                    label: '+${learning.length - 1}',
+                    bg: colors.soft,
+                    fg: colors.brand),
               ] else
-                const Icon(Icons.chevron_right_rounded,
-                    color: _muted, size: 20),
+                Icon(Icons.chevron_right_rounded,
+                    color: colors.muted, size: 20),
             ],
           ),
         ),
@@ -2265,15 +2385,16 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(text,
-            style: const TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w800, color: _ink)),
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w800, color: colors.ink)),
         if (sub != null) ...[
           const SizedBox(height: 2),
-          Text(sub!, style: const TextStyle(fontSize: 12.5, color: _muted)),
+          Text(sub!, style: TextStyle(fontSize: 12.5, color: colors.muted)),
         ],
       ],
     );
@@ -2304,16 +2425,17 @@ class _PhotoBadge extends StatelessWidget {
   final Color? iconColor;
   final String label;
   final Color bg;
-  final Color fg;
+  final Color? fg;
   const _PhotoBadge(
       {this.icon,
       this.iconColor,
       required this.label,
       this.bg = Colors.white,
-      this.fg = _ink});
+      this.fg});
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration:
@@ -2322,12 +2444,14 @@ class _PhotoBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: iconColor ?? fg),
+            Icon(icon, size: 14, color: iconColor ?? fg ?? colors.ink),
             const SizedBox(width: 4)
           ],
           Text(label,
               style: TextStyle(
-                  fontSize: 11.5, fontWeight: FontWeight.w800, color: fg)),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: fg ?? colors.ink)),
         ],
       ),
     );
@@ -2341,12 +2465,13 @@ class _Meta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: _muted),
+        Icon(icon, size: 14, color: colors.muted),
         const SizedBox(width: 4),
-        Text(text, style: const TextStyle(fontSize: 12, color: _muted)),
+        Text(text, style: TextStyle(fontSize: 12, color: colors.muted)),
       ],
     );
   }
@@ -2360,10 +2485,11 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     return Expanded(
       child: Column(
         children: [
-          Icon(icon, size: 20, color: _green),
+          Icon(icon, size: 20, color: colors.green),
           const SizedBox(height: 6),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -2371,11 +2497,13 @@ class _Stat extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: colors.ink)),
           ),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+          Text(label, style: TextStyle(fontSize: 11, color: colors.muted)),
         ],
       ),
     );
@@ -2387,7 +2515,7 @@ class _VDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Container(width: 1, height: 40, color: _line);
+      Container(width: 1, height: 40, color: _LearnPalette.of(context).line);
 }
 
 class _TutorialCard extends StatelessWidget {
@@ -2397,19 +2525,20 @@ class _TutorialCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     final started = progressStore.isStarted(tutorial.id);
     final finished = progressStore.isFinished(tutorial);
     final done = progressStore.doneCount(tutorial.id);
     final total = tutorial.steps.length;
 
     return Material(
-      color: Colors.white,
+      color: colors.surface,
       clipBehavior: Clip.antiAlias,
       elevation: 0,
       shadowColor: Colors.black,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(26),
-          side: const BorderSide(color: _line)),
+          side: BorderSide(color: colors.line)),
       child: InkWell(
         onTap: onTap,
         child: Column(
@@ -2422,14 +2551,14 @@ class _TutorialCard extends StatelessWidget {
                 children: [
                   _TutorialArt(tutorial: tutorial, iconSize: 64),
                   if (finished)
-                    const Positioned(
+                    Positioned(
                       right: 12,
                       top: 12,
                       child: _PhotoBadge(
                           icon: Icons.check_circle_rounded,
                           label: 'Selesai',
-                          bg: _brand,
-                          fg: Colors.white),
+                          bg: colors.brand,
+                          fg: colors.onBrand),
                     )
                   else if (started)
                     Positioned(
@@ -2437,7 +2566,7 @@ class _TutorialCard extends StatelessWidget {
                       top: 12,
                       child: _PhotoBadge(
                           icon: Icons.play_circle_rounded,
-                          iconColor: _green,
+                          iconColor: colors.green,
                           label: '$done/$total'),
                     ),
                   Positioned(
@@ -2445,7 +2574,7 @@ class _TutorialCard extends StatelessWidget {
                     bottom: 12,
                     child: _PhotoBadge(
                       icon: Icons.signal_cellular_alt_rounded,
-                      iconColor: _green,
+                      iconColor: colors.green,
                       label: tutorial.level,
                     ),
                   ),
@@ -2460,16 +2589,16 @@ class _TutorialCard extends StatelessWidget {
                   Text(tutorial.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
-                          color: _ink)),
+                          color: colors.ink)),
                   const SizedBox(height: 4),
                   Text(tutorial.shortDesc,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 13, color: _muted, height: 1.35)),
+                      style: TextStyle(
+                          fontSize: 13, color: colors.muted, height: 1.35)),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -2478,8 +2607,8 @@ class _TutorialCard extends StatelessWidget {
                       _Meta(
                           Icons.format_list_numbered_rounded, '$total langkah'),
                       const Spacer(),
-                      const Icon(Icons.arrow_forward_rounded,
-                          size: 18, color: _green),
+                      Icon(Icons.arrow_forward_rounded,
+                          size: 18, color: colors.green),
                     ],
                   ),
                 ],
@@ -2511,6 +2640,7 @@ class _ChecklistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     final count =
         List.generate(items.length, (i) => checked.contains('$prefix$i'))
             .where((b) => b)
@@ -2518,7 +2648,7 @@ class _ChecklistCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-      decoration: _card(),
+      decoration: _card(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2528,19 +2658,22 @@ class _ChecklistCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                    color: _soft, borderRadius: BorderRadius.circular(10)),
-                child: Icon(icon, size: 17, color: _brand),
+                    color: colors.soft,
+                    borderRadius: BorderRadius.circular(10)),
+                child: Icon(icon, size: 17, color: colors.brand),
               ),
               const SizedBox(width: 10),
               Text(title,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w800, color: _ink)),
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: colors.ink)),
               const Spacer(),
               Text('$count/${items.length} siap',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: _muted)),
+                      color: colors.muted)),
             ],
           ),
           const SizedBox(height: 6),
@@ -2558,8 +2691,8 @@ class _ChecklistCard extends StatelessWidget {
                           : Icons.radio_button_unchecked_rounded,
                       size: 20,
                       color: checked.contains('$prefix$i')
-                          ? _green
-                          : const Color(0xFFC9D3CD),
+                          ? colors.green
+                          : colors.disabledCheck,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -2568,8 +2701,8 @@ class _ChecklistCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13.5,
                           color: checked.contains('$prefix$i')
-                              ? const Color(0xFFB0BEC5)
-                              : _ink,
+                              ? colors.disabledText
+                              : colors.ink,
                           height: 1.3,
                         ),
                       ),
@@ -2607,6 +2740,7 @@ class _StepTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = _LearnPalette.of(context);
     final isDone = state == _StepState.done;
     final isActive = state == _StepState.active;
 
@@ -2624,26 +2758,28 @@ class _StepTile extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isDone ? _green : (isActive ? _soft : Colors.white),
+                    color: isDone
+                        ? colors.green
+                        : (isActive ? colors.soft : colors.surface),
                     border: Border.all(
-                        color: isDone || isActive ? _green : _line,
+                        color: isDone || isActive ? colors.green : colors.line,
                         width: isActive ? 2 : 1),
                   ),
                   child: isDone
-                      ? const Icon(Icons.check_rounded,
-                          size: 18, color: Colors.white)
+                      ? Icon(Icons.check_rounded,
+                          size: 18, color: colors.onBrand)
                       : Text('${index + 1}',
                           style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: isActive ? _brand : _muted)),
+                              color: isActive ? colors.brand : colors.muted)),
                 ),
                 if (!isLast)
                   Expanded(
                     child: Container(
                         width: 2,
                         margin: const EdgeInsets.symmetric(vertical: 4),
-                        color: isDone ? _green : _line),
+                        color: isDone ? colors.green : colors.line),
                   ),
               ],
             ),
@@ -2658,10 +2794,10 @@ class _StepTile extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                        color: isActive ? _green : _line,
+                        color: isActive ? colors.green : colors.line,
                         width: isActive ? 1.5 : 1),
                   ),
                   child: AnimatedSize(
@@ -2674,15 +2810,15 @@ class _StepTile extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(step.title,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 14.5,
                                       fontWeight: FontWeight.w700,
-                                      color: _ink)),
+                                      color: colors.ink)),
                             ),
                             if (step.duration != null) ...[
                               Text(step.duration!,
-                                  style: const TextStyle(
-                                      fontSize: 11.5, color: _muted)),
+                                  style: TextStyle(
+                                      fontSize: 11.5, color: colors.muted)),
                               const SizedBox(width: 4),
                             ],
                             Icon(
@@ -2690,14 +2826,16 @@ class _StepTile extends StatelessWidget {
                                     ? Icons.expand_less_rounded
                                     : Icons.expand_more_rounded,
                                 size: 20,
-                                color: _muted),
+                                color: colors.muted),
                           ],
                         ),
                         if (expanded) ...[
                           const SizedBox(height: 6),
                           Text(step.description,
-                              style: const TextStyle(
-                                  fontSize: 13, color: _muted, height: 1.45)),
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.muted,
+                                  height: 1.45)),
                           if (step.imageAsset != null) ...[
                             const SizedBox(height: 12),
                             ClipRRect(
@@ -2709,10 +2847,10 @@ class _StepTile extends StatelessWidget {
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, __, ___) => Container(
                                   height: 160,
-                                  color: _soft,
-                                  child: const Center(
+                                  color: colors.soft,
+                                  child: Center(
                                       child: Icon(Icons.broken_image_rounded,
-                                          color: _muted)),
+                                          color: colors.muted)),
                                 ),
                               ),
                             ),
@@ -2730,15 +2868,15 @@ class _StepTile extends StatelessWidget {
                                           top: 7, right: 10),
                                       width: 5,
                                       height: 5,
-                                      decoration: const BoxDecoration(
-                                          color: _green,
+                                      decoration: BoxDecoration(
+                                          color: colors.green,
                                           shape: BoxShape.circle),
                                     ),
                                     Expanded(
                                         child: Text(d,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 fontSize: 13,
-                                                color: _ink,
+                                                color: colors.ink,
                                                 height: 1.4))),
                                   ],
                                 ),
@@ -2749,19 +2887,19 @@ class _StepTile extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF8E1),
+                                  color: colors.tipBackground,
                                   borderRadius: BorderRadius.circular(12)),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Icon(Icons.lightbulb_rounded,
-                                      size: 16, color: _amber),
+                                  Icon(Icons.lightbulb_rounded,
+                                      size: 16, color: colors.amber),
                                   const SizedBox(width: 8),
                                   Expanded(
                                       child: Text(step.tip!,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                               fontSize: 12.5,
-                                              color: Color(0xFF7A5200),
+                                              color: colors.tipText,
                                               height: 1.4))),
                                 ],
                               ),
@@ -2772,7 +2910,7 @@ class _StepTile extends StatelessWidget {
                             TextButton(
                               onPressed: onUndo,
                               style: TextButton.styleFrom(
-                                  foregroundColor: _muted,
+                                  foregroundColor: colors.muted,
                                   padding: EdgeInsets.zero,
                                   minimumSize: const Size(0, 32),
                                   tapTargetSize:
