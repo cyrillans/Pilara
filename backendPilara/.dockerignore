@@ -2,8 +2,12 @@
 Dockerfile
 build/
 .dart_tool/
+.env
+.env.*
+!.env.example
 .git/
 .github/
 .gitignore
 .idea/
 .packages
+pilara-render-service-account.json
