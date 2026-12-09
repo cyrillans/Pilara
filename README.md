@@ -191,4 +191,7 @@ Pilara dikembangkan oleh tim yang terdiri dari:
 - Muhammad Adli Humaidi 241401103
 - Resti Nadia Marpaung 241401139
 
+# Berikut link drive menuju aplikasi yang telah kami bangun
+https://drive.google.com/drive/folders/1qOt0WX0EotB77l4XM2IAFSrMfKQWwEVj
 Pilara adalah proyek yang menggabungkan teknologi mobile modern dengan kecerdasan buatan untuk mendorong perubahan perilaku masyarakat dalam membuang dan memilah sampah dengan lebih bijak.
+ #
