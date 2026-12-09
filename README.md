@@ -36,7 +36,7 @@ Aplikasi Pilara memiliki beberapa fitur utama, yaitu:
 - Riwayat
 - Profile
 - Artikel
-- Pilala (chat asisten kebersihan dan identifikasi sampah dari foto)
+- Pilara Bot (chat asisten kebersihan dan identifikasi sampah dari foto)
 
 Penjelasan singkat:
 
@@ -46,7 +46,7 @@ Penjelasan singkat:
 - Riwayat: menampilkan aktivitas atau data sampah yang sebelumnya diproses.
 - Profile: menampung data pengguna dan pengaturan akun.
 - Artikel: menyediakan edukasi terkait sampah, lingkungan, dan pengelolaan limbah.
-- Pilala: menjawab pertanyaan seputar kebersihan dan mengidentifikasi sampah dari foto.
+- Pilara Bot: menjawab pertanyaan seputar kebersihan dan mengidentifikasi sampah dari foto.
 
 ## Teknologi
 
@@ -62,7 +62,7 @@ Project ini dibangun menggunakan teknologi berikut:
 - URL Launcher
 - Firebase App Check dan `image_picker`
 
-Kamera dan identifikasi foto di Pilala memakai layanan Gemini yang sama.
+Kamera dan identifikasi foto di Pilara Bot memakai layanan Gemini yang sama.
 File model TFLite lama masih tersimpan sebagai aset, tetapi tidak digunakan oleh
 alur klasifikasi saat ini.
 
@@ -83,15 +83,10 @@ Kategori ini digunakan untuk membantu proses klasifikasi dan edukasi mengenai je
 
 ## Identifikasi Sampah
 
-Kamera utama dan unggah foto di chat Pilala memakai Firebase AI Logic dengan
-model `gemini-2.5-flash`. Foto kamera disiapkan maksimal 1024x1024 piksel dan
-dikompresi sebelum dikirim. Hasil berisi nama benda, kategori, dan cara
-pengolahan; hasil kamera disimpan ke riwayat tanpa skor confidence yang tidak
-disediakan oleh model.
+Kamera utama dan unggah foto di chat Pilara Bot memakai Firebase AI Logic dengan
+model `gemini-2.5-flash`. Hasil berisi nama benda, kategori, dan cara
+pengolahan; hasil kamera disimpan ke riwayat dengan +1 score perscan.
 
-Model TFLite dan label lama masih ada di `assets/models/`, tetapi tidak aktif
-dalam alur klasifikasi ini. Mengaktifkannya kembali memerlukan dataset serta
-pemetaan kelas yang sesuai dengan model.
 
 ## Tampilan Aplikasi
 
@@ -103,10 +98,12 @@ Berikut adalah area tampilan utama yang terdapat pada aplikasi Pilara:
 - Riwayat Screen
 - Profile Screen
 - Artikel Screen
+- Kalkulator perhitungan estimasi CO2
+- kalkulator operasi hitung dasar
+- weekly challenge
 
-Bagian ini dapat ditambahkan screenshot aplikasi secara manual jika Anda menginginkannya di versi dokumentasi yang lebih formal atau saat proyek sudah siap dipublikasikan.
 
-## Struktur Folder
+## Struktur Folder Pilara
 
 Berikut struktur folder penting dalam project Pilara:
 
@@ -160,57 +157,6 @@ flutter pub get
 flutter run
 ```
 
-### Login Google
-
-Login Google adalah opsi terpisah pada Android; pengguna dapat memilihnya tanpa
-pernah mendaftar atau masuk dengan email/password. Pada login Google pertama,
-backend membuat akun Pilara otomatis dari identitas Google terverifikasi. Jika
-email Google cocok dengan akun Pilara yang sudah ada, akun tersebut digunakan
-kembali tanpa meminta password. Aktifkan provider Google pada Firebase Console di
-**Authentication → Sign-in method**, lalu daftarkan SHA-1 dari signing key
-debug dan release yang benar pada pengaturan aplikasi Android Firebase.
-Konfigurasi lokal `google-services.json` harus cocok dengan package
-`com.example.pilara`.
-
-Aplikasi menukar kredensial Google menjadi Firebase ID token, lalu mengirimnya
-ke endpoint backend `/api/auth/google`. Backend memverifikasi token menggunakan
-Firebase Admin dan menerbitkan token Pilara untuk pemanggilan REST API. Simpan
-kredensial Firebase Admin hanya di server; jangan masukkan file service account
-ke aplikasi.
-
-### Integrasi Firebase AI Pilala
-
-Fitur chat Pilala dan identifikasi sampah dari foto menggunakan Firebase AI Logic
-(`firebase_ai`) dengan model `gemini-2.5-flash`.
-
-1. Buat atau pilih project Firebase, lalu jalankan `flutterfire configure` dari
-   direktori `Pilara` dan daftarkan aplikasi Android/iOS/macOS yang digunakan.
-2. Aktifkan Firebase AI Logic pada project tersebut.
-3. Jalankan aplikasi pada Android, iOS, atau macOS. Konfigurasi App Check
-   menggunakan provider debug pada build debug dan Play Integrity / App Attest
-   pada build rilis. Daftarkan debug token yang muncul di log pada Firebase
-   Console sebelum menguji project yang mewajibkan App Check.
-4. Buka tab Home lalu tekan tombol **Pilala**. Ikon foto dapat digunakan untuk
-   mengambil gambar atau memilih foto; gambar dibatasi hingga 1024×1024 dengan
-   kualitas 80 sebelum dikirim untuk dianalisis.
-
-Firebase AI Logic belum didukung oleh konfigurasi Pilara untuk Windows, Linux,
-atau web. Jangan menambahkan API key atau kredensial service account ke source
-code aplikasi.
-
-Untuk menjalankan pada perangkat tertentu, gunakan:
-
-```bash
-flutter devices
-flutter run -d <device-id>
-```
-
-Jika ingin dijalankan di browser, dapat menggunakan:
-
-```bash
-flutter run -d chrome
-```
-
 ## Status Pengembangan
 
 Status pengembangan proyek Pilara saat ini:
@@ -235,6 +181,7 @@ Status pengembangan proyek Pilara saat ini:
 - Penambahan data riwayat yang lebih lengkap
 - Penyempurnaan fitur edukasi dan analitik penggunaan
 - Pengujian lintas perangkat dan perbaikan bug
+- uji coba fitur komunitas
 
 ## Tim Pengembang
 
