@@ -171,7 +171,7 @@ Status pengembangan proyek Pilara saat ini:
 - Riwayat
 - Profile
 - Artikel
-- Pilala AI (chat kebersihan dan identifikasi sampah dari foto)
+- Pilara Bot (chat kebersihan dan identifikasi sampah dari foto)
 - Integrasi model TFLite
 
 ### Masih dalam pengembangan
